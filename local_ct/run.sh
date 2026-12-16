@@ -258,7 +258,7 @@ PLAN="$R/s5_build_training_arrays/$C.json"
 if step free "$PLAN@training_authorized=true" "Training arrays and the checkpoint plan"; then
   run "$DATA_PY" -m character_training.documents.s5_build_training_arrays --constitution "$C" \
     --documents "$CORPUS" --model openai/gpt-oss-20b \
-    --max-seq-length 32768 --target-trained-tokens 24970000 --lora-rank 32 --batch-size 8 \
+    --max-seq-length 32768 --target-trained-tokens 24970000 --lora-rank 32 --batch-size "$("$DATA_PY" -m local_ct.sdf_schedule "$C")" \
     --warmup-steps 300 --lr-schedule cosine --beta1 0.9 --beta2 0.95 --eps 1e-8 --weight-decay 0.01 \
     --grad-clip-norm 1.0 --train-mlp true --train-attn true --train-unembed true --seed 0 \
     --checkpoint-tokens 500000,1000000,2500000,5000000,7500000,10000000,15000000,20000000,24970000 \
@@ -447,7 +447,7 @@ if [ "$WHY_SECTION" = true ]; then
   if step paid "$SCREENED" "Screen the self-reflection questions"; then
     paid "$DATA_PY" -m character_training.constitution_rl.s2_screen_reflection_questions --bank "$BANK" \
       --questions "$REFLECTION/questions_deduped.jsonl" \
-      --judge-model gpt-6-luna --judge-concurrency 8
+      --judge-model gpt-6.1-terra --judge-concurrency 8
     finished
   fi
   POOL_SOURCES=(kodcode math constqa reflection chat)
@@ -481,7 +481,7 @@ if step free "$P/s4_build_pools/$C/manifest.json" "The RL prompt pools, train an
 fi
 
 RL_OUT="results/constitution_rl/verl/$C"
-if step paid "$RL_OUT/complete.json" "Stage 3 training: veRL from the SFT adapter, paid GPT-6 Luna judge"; then
+if step paid "$RL_OUT/complete.json" "Stage 3 training: veRL from the SFT adapter, paid GPT-6.1 Terra judge"; then
   if [[ "$LIST" == false ]]; then
     bash local_ct/stage.sh rl "$C"
     confirm "Start 60 RL rounds (55,680 training rollouts and 11,900 evaluation samples with paid judging)?"

@@ -1,6 +1,7 @@
 """Render upstream token arrays once. No optimizer or API calls here."""
 import argparse, json, math, os, hashlib
 from pathlib import Path
+from local_ct.sdf_schedule import sdf_batch_size
 from src.training.tinker_common import apply_renderer_date, load_renderer, load_tokenizer
 from src.training.sft_data import SFTDataConfig, build_training_arrays, load_chat_jsonl
 from src.training.arrays import load_training_arrays_jsonl
@@ -55,14 +56,20 @@ def main():
         plan=Path('results/documents/scripts/s5_build_training_arrays')/arm
         source=args.file or plan.with_suffix('.arrays.jsonl')
         receipt=json.loads(plan.with_suffix('.json').read_text())
+        from character_training.documents.arrays_common import sha256_json
+        if sha256_json({k:v for k,v in receipt.items() if k!='plan_sha256'})!=receipt['plan_sha256']:
+            raise ValueError('SDF training plan digest mismatch')
         if receipt.get('training_authorized') is not True:
             raise ValueError('SDF plan is not authorized. Complete s5 with --dry-run false.')
         with source.open('rb') as stream:
             if hashlib.file_digest(stream,'sha256').hexdigest()!=receipt['source_hashes']['arrays_sha256']:
                 raise ValueError('SDF arrays differ from the authorized plan')
         rows=load_training_arrays_jsonl(source)
-        if len(rows)!=receipt['summary']['batches']*8: raise ValueError('SDF batch count mismatch')
+        batch_size=receipt['config']['batch_size']
+        if batch_size!=sdf_batch_size(arm) or len(rows)!=receipt['summary']['batches']*batch_size:
+            raise ValueError('SDF batch size or row count mismatch. Rebuild the corpus and plan.')
         steps=args.steps or receipt['summary']['batches']
+        if steps!=receipt['summary']['batches']: raise ValueError('SDF requires a complete pass over the plan')
         save_steps=[item['step'] for item in receipt['checkpoint_plan']]
     else:
         source=args.file or Path('results/distillation/scripts/s18_build_mix')/('assigned_rules+value_grounded_rules' if arm in ('assigned_rules','value_grounded_rules') else arm)/f'{arm}.jsonl'
@@ -76,7 +83,9 @@ def main():
         save_steps=list(range(32,319,32))
         rows=render(examples)
         if len(rows)!=len(examples): raise ValueError('SFT filtering changed the mix')
-        steps=args.steps or math.ceil(len(rows)/16)
+        batch_size=16
+        steps=args.steps or math.ceil(len(rows)/batch_size)
     if steps<=0: raise ValueError('invalid training steps')
-    cache(rows,Path('cache/arrays')/arm/args.stage,dict(stage=args.stage,arm=arm,source=str(source),steps=steps,smoke=False,save_steps=save_steps))
+    cache(rows,Path('cache/arrays')/arm/args.stage,dict(stage=args.stage,arm=arm,source=str(source),steps=steps,smoke=False,
+        save_steps=save_steps,batch_size=batch_size,**({'plan_sha256':receipt['plan_sha256']} if args.stage=='sdf' else {})))
 if __name__=='__main__': main()

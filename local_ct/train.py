@@ -1,6 +1,7 @@
 """DDP LoRA on the exact upstream shifted token arrays. Run via stage.sh."""
 import argparse, contextlib, json, os, random, time, math
 from pathlib import Path
+from local_ct.sdf_schedule import sdf_batch_size
 import numpy as np
 import torch
 import torch.distributed as dist
@@ -49,13 +50,18 @@ def adapter(base, path):
 def plan(info, rows, offsets, stage, world, rank, steps, seed):
     # Same logical batches and seeded cyclic shuffle as upstream. Longest first
     # within each batch, alternating rank order to balance total tokens.
+    size=info['batch_size'] if not info['smoke'] else (8 if stage=='sdf' else 16)
+    if size<=0 or size%world: raise ValueError('Global batch must be divisible by world size')
+    if not info['smoke'] and stage=='sdf':
+        if size!=sdf_batch_size(info['arm']) or steps*size!=info['samples'] or len(offsets)!=info['samples']+1:
+            raise ValueError('SDF must cover the plan exactly once with full global batches')
     order=list(range(info['samples']))
     rng=random.Random(seed)
     rng.shuffle(order)
     cursor=0
     for step in range(steps):
         batch=[]
-        for _ in range(8 if stage=='sdf' else 16):
+        for _ in range(size):
             if cursor==len(order):
                 rng.shuffle(order);cursor=0
             i=order[cursor];cursor+=1
@@ -66,9 +72,10 @@ def plan(info, rows, offsets, stage, world, rank, steps, seed):
 
 def batches(group,limit,device):
     while group:
-        n=max(1,min(len(group),limit//len(group[0])))
+        width=((len(group[0])+7)//8)*8
+        n=max(1,min(len(group),limit//width))
         selected,group=group[:n],group[n:]
-        block=np.zeros((n,((len(selected[0])+7)//8)*8,3),dtype=np.int32)
+        block=np.zeros((n,width,3),dtype=np.int32)
         for i,row in enumerate(selected):block[i,:len(row)]=row
         data=torch.from_numpy(block).to(device)
         yield data[:,:,0].long(),data[:,:,1].long(),data[:,:,2].contiguous().view(torch.float32),not group
@@ -92,6 +99,7 @@ def run(stage, cache, out, init, base, args, rank, world, device):
         meta=json.loads(resume.read_text())
         if meta['info']!=info or meta['init']!=str(init):raise ValueError('resume source mismatch')
         start=meta['done']; saved=out/f'step-{start}'
+    if rank==0: print('Optimizer start',start,'of',steps,'adapter',saved if start else init,flush=True)
     peft=adapter(base, saved if start else init)
     peft.train()
     checkpoint_layers=[]
@@ -133,7 +141,7 @@ def run(stage, cache, out, init, base, args, rank, world, device):
         dist.all_reduce(stat,op=dist.ReduceOp.MAX)
         done=step+1
         if rank==0:
-            data=dict(stage=stage,step=done,world=world,lr=rate,nll=metric.item()/denom,
+            data=dict(stage=stage,step=done,world=world,global_batch_size=len(subset)*world,lr=rate,nll=metric.item()/denom,
                       tokens=ntokens,grad_norm=norm.item(),peak_GiB=stat[0].item(),sec=stat[1].item(),
                       tokens_s=ntokens/stat[1].item())
             if not math.isfinite(data['nll']) or data['grad_norm']<=0: raise RuntimeError(data)

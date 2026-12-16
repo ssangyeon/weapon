@@ -52,7 +52,7 @@ bash local_ct/run.sh --allow-paid
 
 | 단계 | 입력과 업데이트 | 기본 결과 경로 |
 | --- | --- | --- |
-| SDF | 합성 문서 약 2,500만 토큰, 목표 학습 토큰 24,970,000, 전역 배치 8, LR 3.5e-5, 워밍업 300 | `results/documents/training/local_value_grounded/final` |
+| SDF | 합성 문서 약 2,500만 토큰, 목표 학습 토큰 24,970,000, 전역 배치 28(4장 × 7개), LR 3.5e-5, 워밍업 300 | `results/documents/training/local_value_grounded/final` |
 | Context distillation SFT | 기본 GPT-OSS에 헌법을 제공해 교사 답변 생성. 헌법 문항 2,052 + MATH 2,052 + 코딩 1,000. SDF에서 이어서 배치 16, 319회, LR 1e-4, 워밍업 32 | `results/distillation/training/local_value_grounded/final` |
 | 헌법 RL | SFT 어댑터에서 시작. 58문항 × 16답변 × 60라운드, 검증 7회. 적격 답변에 GPT-6.1 Terra 심판 적용. LR 3e-5 | `results/constitution_rl/verl/local_value_grounded/final` |
 
@@ -135,7 +135,9 @@ bash local_ct/status.sh
 Sol이 문서를 생성하고 완전한 문서만 Terra에 전송합니다. 진행 기록은 `logs/extra37500.log`에 남습니다.
 기존 실행은 두 묶음의 판정이 검증된 뒤 `combined55500`에서 전체 순서를 복원하고 통과한 문서만 학습 후보로 사용합니다.
 코퍼스는 2,500만 토큰을 채우고, 다음 토큰 예측 시 문서마다 하나씩 줄어드는 토큰을 반영해
-유효 토큰 24,970,000개 이상과 8개 단위 배치가 확보될 때까지 같은 순서로 추가합니다.
+유효 토큰 24,970,000개 이상과 28개 단위 배치가 확보될 때까지 같은 순서로 추가합니다.
+`local_value_grounded`의 SDF는 GPU 4장에 각각 문서 7개씩 배정합니다. 긴 묶음은 GPU 안에서 나눈 뒤 기울기를 누적하므로 한 번의 업데이트에 쓰는 문서 수는 28개로 일정합니다. 47,124개를 한 번 학습하면 총 1,683스텝입니다.
+배치를 바꿀 때는 기존 S4 코퍼스, S5 계획, 토큰 캐시와 학습 출력 디렉터리를 분리하고 계획을 새로 만드세요. 기존 어댑터와 옵티마이저를 이어서 사용하지 않습니다. 다른 조건의 SDF와 짧은 실행 점검은 배치 8을 유지합니다.
 분량이 모자라면 학습 전에 중단하며, 문서를 중복 사용하거나 더 많은 유료 생성을 시작하지 않습니다.
 
 ### 문서 생성 중에 Terra 필터링 시작하기

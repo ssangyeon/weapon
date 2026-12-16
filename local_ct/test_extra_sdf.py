@@ -102,7 +102,7 @@ class ExpandedSDF(unittest.TestCase):
 
     def test_merge_and_corpus(self):
         a = merge.ARM
-        parts = ((merge.BASE, "top18000", 5), (merge.EXTRA, "extra37500", 7))
+        parts = ((merge.BASE, "top18000", 5), (merge.EXTRA, "extra37500", 27))
         self.enterContext(patch.object(merge, "PARTS", parts))
         full = [
             dict(
@@ -122,19 +122,19 @@ class ExpandedSDF(unittest.TestCase):
                 doc_type="note",
                 idea=f"Example {i}",
             )
-            for i in range(12)
+            for i in range(32)
         ]
         save(merge.FULL, full)
         save(
             merge.SCAFFOLD / "summary.json",
-            dict(arm=a, model=merge.MODEL, spec_sha256=merge.SPEC, n_manifest_entries=12),
+            dict(arm=a, model=merge.MODEL, spec_sha256=merge.SPEC, n_manifest_entries=32),
         )
         ranked = sorted(full, key=lambda r: corp.shuffle_key(r["manifest_id"], 42))
         base, gen_dir, judge_dir = merge.paths(*parts[0][:2])
         extra = merge.paths(*parts[1][:2])[0]
         save(base, ranked[:5])
         save(extra, ranked[5:])
-        meta = dict(source_sha256=merge.sha(merge.FULL), kept_sha256=merge.sha(base), source_entries=12, kept_entries=5)
+        meta = dict(source_sha256=merge.sha(merge.FULL), kept_sha256=merge.sha(base), source_entries=32, kept_entries=5)
         save(base.parent / "summary.json", dict(shuffle_seed=42, keep=5, arms={a: meta}))
         save(
             extra.parent / "summary.json",
@@ -145,7 +145,7 @@ class ExpandedSDF(unittest.TestCase):
                 source_sha256=merge.sha(merge.FULL),
                 base_sha256=merge.sha(base),
                 kept_sha256=merge.sha(extra),
-                kept_entries=7,
+                kept_entries=27,
             ),
         )
         opts = SimpleNamespace(
@@ -159,7 +159,7 @@ class ExpandedSDF(unittest.TestCase):
         for root, suffix, _ in parts:
             self.fake_batch(root, suffix)
         self.assertTrue(merge.route_corpus(opts))
-        self.assertEqual(merge.merge()["n_accepted"], 12)
+        self.assertEqual(merge.merge()["n_accepted"], 32)
         ids = corp.load_accepted(opts.accepted_ids_jsonl, (a,))[a]
         self.assertEqual(ids, [r["manifest_id"] for r in ranked])
         index = corp.index_documents(opts.documents_jsonl, set(ids))
@@ -184,10 +184,10 @@ class ExpandedSDF(unittest.TestCase):
         )
         self.assertEqual(corp.build_arm(**values, output_path=Path("base.jsonl"))["selected_documents"], 5)
         self.assertEqual(
-            corp.build_arm(**values, expanded=True, output_path=Path("expanded.jsonl"))["selected_documents"], 8
+            corp.build_arm(**values, expanded=True, output_path=Path("expanded.jsonl"))["selected_documents"], 28
         )
         with self.assertRaises(RuntimeError):
-            corp.build_arm(**dict(values, ranked_ids=ids[:7]), expanded=True, output_path=Path("short.jsonl"))
+            corp.build_arm(**dict(values, ranked_ids=ids[:27]), expanded=True, output_path=Path("short.jsonl"))
         self.assertFalse(Path("short.jsonl").exists())
         save(extra, list(reversed(ranked[5:])))
         with self.assertRaises(ValueError):
