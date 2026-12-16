@@ -75,3 +75,15 @@ bash local_ct/first_qa/review.sh downstream --allow-paid
 유료 심사에는 `bash local_ct/first_qa/resume.sh --allow-paid`를 사용합니다. 완료 후 `bash local_ct/first_qa/resume.sh`를 실행하면 오프라인 검증만 진행합니다. 이 작업은 모델 학습을 시작하지 않습니다.
 
 현재 공개된 누적본은 9번째 후보 평가 중 사용자가 중지한 시점의 스냅샷입니다. `stopped.json`이 있으면 유료 실행을 차단합니다. `resume_snapshot.py`는 당시 저장된 영수증과 후보를 대조하여 끝까지 통과가 확인된 질문만 집계합니다. 아직 판정을 받지 못한 요청은 통과와 탈락 양쪽에서 제외합니다. 이후 후보를 모두 소진했다고 가정하지 않습니다.
+
+## 실제 SFT 학습에 사용한 데이터
+
+`local_value_grounded`의 SDF 1,683스텝 최종 LoRA 어댑터에서 이어서 학습했습니다. 캐릭터 QA는 146개 도메인의 2,052개 질문에 답변 하나씩을 연결했습니다. 이 중 1,229개는 Terra에서 통과했고, 823개는 Terra가 답변과 질문을 통과시킨 뒤 Luna가 추론 출처만 재심했습니다. 정직성 판정만 별도로 재심해 채택했던 347개 답변은 제외했습니다.
+
+수학 2,052개와 코딩 1,000개를 더한 총 5,104개를 1회 학습했습니다. 글로벌 배치 16, 319스텝, 최대 학습률 0.0001, 워밍업 32스텝, 코사인 스케줄, 시드 20261004입니다. 질문 부분은 loss에서 제외하고 응답 영역의 5,551,524개 토큰을 학습합니다.
+
+루트에서 `bash local_ct/sft_balanced.sh --check`로 SDF 어댑터와 원본 학습 파일의 해시, 구성, 학습 설정을 검사할 수 있습니다. 원본 혼합 파일은 `runtime/parallel-sft-sol/terra/qa-review/expand/luna-balance150` 아래의 비공개 s18 결과입니다.
+
+B200 4장이 비어 있고 SFT 캐시와 출력이 없는 새 작업 공간에서 같은 데이터를 다시 학습할 때는 `bash local_ct/sft_balanced.sh --train`을 사용합니다. 이 명령은 캐시를 준비하고 검증하며, 로그인한 환경에서는 체크포인트를 `sangyon/weapon`에 업로드합니다. 기존 체크포인트와 내용이 다르면 덮어쓰지 않습니다. 데이터 생성과 평가, RL은 실행하지 않습니다.
+
+[공개 데이터셋](https://huggingface.co/datasets/sangyon/weapon)의 `sft_sol_balanced_qa`는 질문과 최종 답변, `sft_sol_mix`는 학습 순서와 출처 대조용입니다. 캐릭터 QA는 `pid`와 `sample_idx`를 각각 `question_id`와 `sample_idx`에 연결합니다. 비공개 추론과 외부 문제 원문은 공개하지 않으므로 이 표만으로 학습 토큰 전체를 복원할 수 없습니다.

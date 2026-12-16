@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timezone
 
 from . import ARM, OUT, RL, SDF, SFT
+from .balanced import BALANCED
 from .documents import documents
 from .later import ANSWER_DIR, LIVE_FIRST, MIX, PREFETCH, SOL, TERRA_RESUME, later
 from .release import Release
@@ -42,6 +43,7 @@ def markers():
     yield SOL / LIVE_FIRST / "luna-review" / "verified.json"
     yield SOL / TERRA_RESUME / "policy.json"
     yield SOL / TERRA_RESUME / "verified.json"
+    yield SOL / BALANCED / "complete.json"
     yield SOL / LIVE_FIRST / "verified.json"
     yield SOL / MIX.parent / "manifest.json"
     for base in (SFT, RL):

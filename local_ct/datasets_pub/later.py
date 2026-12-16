@@ -233,14 +233,18 @@ def _sol_candidates(out, spec):
             and info["batch_size"] == 16 and info["max_steps"] * 16 == info["rows_per_arm"],
             "Invalid Sol mix verification or training plan")
     mix = _mix_rows(path, info, selected)
-    # local_ct.train.plan shuffles once before dividing this exact epoch into global batches.
-    order = list(range(len(mix)))
-    random.Random(info["training_seed"]).shuffle(order)
-    for training_index, mix_index in enumerate(order):
-        mix[mix_index]["training_index"] = training_index
+    _training_order(mix, info["training_seed"])
     out.add("sft_sol_constqa", [pick(r, "question_id sample_idx") for r in accepted],
             "First accepted teacher sample per selected question")
     out.add("sft_sol_mix", mix, "SFT mixture and shuffled training order, with source IDs and prompt hashes")
+
+
+def _training_order(mix, seed):
+    # local_ct.train.plan shuffles once before dividing this exact epoch into global batches.
+    order = list(range(len(mix)))
+    random.Random(seed).shuffle(order)
+    for training_index, mix_index in enumerate(order):
+        mix[mix_index]["training_index"] = training_index
 
 
 def _sol_batches(out, spec, *selections):
@@ -566,10 +570,13 @@ def _pools(out):
 
 
 def later(out):
+    from .balanced import balanced
+
     spec = registry()
     _bank(out, spec)
     _answers(out, spec)
     _sol_candidates(out, spec)
+    balanced(out, spec, SOL)
     _selected(out)
     _problems(out, spec)
     _mix(out)

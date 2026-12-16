@@ -95,10 +95,17 @@ class Release:
     def finish(self):
         require("sdf_assertions" in self.parts, "Waiting for the reviewed scaffold")
         configs, body = [], []
+        balanced = "sft_sol_balanced_qa" in self.parts and "sft_sol_mix" in self.parts
         active = "sft_sol_terra_qa" in self.parts
         resuming = active or (later.SOL / later.TERRA_RESUME / "policy.json").is_file()
         notes = self.notes.copy()
-        if resuming:
+        if balanced:
+            notes["sft_sol_balanced_qa"] = "Active SFT questions, public final answers and reasoning-source judges"
+            notes["sft_sol_mix"] = "Training order, source IDs and prompt hashes only"
+            notes["sft_sol_first16"] = "Archive only. Original Terra selections included in the active table"
+            notes["sft_sol_terra_qa"] = "Archive only. Cumulative Terra selections included in the active table"
+            notes["sft_sol_luna_qa"] = "Archive only. Excluded from active counts and training"
+        elif resuming:
             notes["sft_sol_first16"] = "Archive only. Original Terra snapshot, counted once in the cumulative selection"
             notes["sft_sol_luna_qa"] = "Archive only. Excluded from active counts and training"
         for name, parts in self.parts.items():
@@ -125,7 +132,31 @@ class Release:
   `final_withheld=true` means the answer matched a credential or sensitive path pattern.
   Presence in a candidate table alone does not indicate selection for training.
 """
-        if resuming and "sft_sol_first16" in self.parts:
+        if balanced:
+            if active:
+                models["sft_sol_terra_qa"] = SOL_MODELS["sft_sol_judge"]
+            models["sft_sol_reason_rejudge"] = LUNA_JUDGE
+            candidates += f"""- **Active SFT selection** — `sft_sol_balanced_qa` contains one selected sample for each of
+  2,052 questions across 146 of 150 domains. Each row gives `domain_id`, `question_id`, `sample_idx`,
+  `question`, the public `final` answer and `reason_judge`. A blank `final` with `final_withheld=true`
+  means the answer matched a credential or sensitive path pattern. Reasoning text is omitted.
+  The selection includes the 793 prior Terra selections and 436 new samples that passed all
+  checks with Terra. For the remaining 823 samples, Terra had already approved the answer and
+  question. `{LUNA_JUDGE}` rejudged only the reasoning source. `reason_judge` identifies the
+  judge for that check.
+- **Archived selections** — Do not add any of these rows to the active total. The 616 samples in
+  `sft_sol_first16` are part of the 793 in `sft_sol_terra_qa`, all included in `sft_sol_balanced_qa`.
+  The earlier Luna review reconsidered honesty only. Its 347 selections in `sft_sol_luna_qa`
+  are excluded from training.
+- **SFT mixture and order** — `sft_sol_mix` links 5,104 examples to their sources without training
+  text. For the 2,052 `constqa` rows, join (`pid`, `sample_idx`) to (`question_id`, `sample_idx`)
+  in `sft_sol_balanced_qa`. For the 2,052 `math_cd` and 1,000 `coding_cd` rows, `pid` identifies
+  the source problem. Use `prompt_sha256` to verify the original prompt. Both indices start at
+  zero. `mix_index` gives file order. Sort by `training_index` to recover the shuffled order,
+  then group consecutive rows into 319 global batches of 16. The trainer may reorder examples
+  within each batch to balance the workload.
+"""
+        elif resuming and "sft_sol_first16" in self.parts:
             original = sum(p["rows"] for p in self.parts["sft_sol_first16"])
             if active:
                 models["sft_sol_terra_qa"] = SOL_MODELS["sft_sol_judge"]
@@ -159,13 +190,13 @@ class Release:
 """
         if "sft_sol_luna_qa" in self.parts:
             models["sft_sol_luna_qa"] = LUNA_JUDGE
-        if resuming and "sft_sol_luna_qa" in self.parts:
+        if not balanced and resuming and "sft_sol_luna_qa" in self.parts:
             excluded = sum(p["rows"] for p in self.parts["sft_sol_luna_qa"])
             candidates += f"""- **Archived Luna review** — All {excluded:,} samples in `sft_sol_luna_qa` are excluded from
   selection totals and training. Terra may independently select a different sample for the
   same question. The archived table remains available for reproducibility.
 """
-        elif "sft_sol_luna_qa" in self.parts:
+        elif not balanced and "sft_sol_luna_qa" in self.parts:
             original = sum(p["rows"] for p in self.parts["sft_sol_first16"])
             candidates += f"""- **Additional SFT selection** — In a further blinded review, `{LUNA_JUDGE}` rejudged
   all 7,070 eligible answers across 2,918 questions in parallel. The original judge had
@@ -175,7 +206,7 @@ class Release:
   for each additional question. The original {original:,} selections remain separate in
   `sft_sol_first16`. Both tables use the same (`question_id`, `sample_idx`) join keys.
 """
-        if "sft_sol_mix" in self.parts:
+        if not balanced and "sft_sol_mix" in self.parts:
             candidates += """- **SFT selection and order** — `sft_sol_constqa` lists the first accepted sample for each
   selected question. Join on (`question_id`, `sample_idx`) to `sft_sol_answers` for samples 0–1
   or `sft_sol_extra_answers` for samples 2–15. In `sft_sol_mix`, `pid` is the question ID for
