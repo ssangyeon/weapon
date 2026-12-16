@@ -1,0 +1,11 @@
+{
+  "gpu": "user@gpu.example.org",
+  "gpu_port": 22,
+  "gpu_root": "/workspace/character-training-rl",
+  "gpu_agent": "/path/to/agent.sock",
+  "gpu_hosts": "/path/to/verified_gpu_hosts",
+  "docker": "user@docker.example.org",
+  "docker_port": 22,
+  "docker_root": "qwen4_coding_rh_20261215",
+  "docker_hosts": "/path/to/verified_docker_hosts"
+}
