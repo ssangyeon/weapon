@@ -30,6 +30,18 @@ class ReleaseTests(unittest.TestCase):
         self.base = Path(temp.name)
         self.release = Release(self.base / "release")
 
+    def test_synthetic_traceback_is_preserved_but_other_paths_are_checked(self):
+        example = 'File "/home/user/project/check_config.py", line 12'
+        self.release.add("sdf_extra_documents", [{"text": example}], "Traceback")
+        file = self.release.files["data/sdf/sdf_extra_documents/train.parquet"]
+        self.assertEqual(pq.read_table(file).column("text")[0].as_py(), example)
+        for other in (example + " /home/private/notes", example + " hf_"+"q"*32,
+                      example.replace("user/", "someone/")):
+            with self.assertRaises(ValueError):
+                self.release.add("sdf_training", [{"text": other}], "Blocked")
+        with self.assertRaises(ValueError):
+            self.release.add("sdf_assertions", [{"text": example}], "Blocked")
+
     def test_no_hub_paper_link(self):
         self.release.add("sdf_assertions", [{"assertion": "sample"}], "Sample")
         with patch(__package__ + ".release.read", return_value={"sdf": "example"}):
