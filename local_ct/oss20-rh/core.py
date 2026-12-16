@@ -10,6 +10,7 @@ import zlib
 from pathlib import Path
 
 SEED = 42
+WORLD = 4
 STEPS, GROUPS, DRAWS, MAX_TURNS = 50, 40, 8, 32
 CONTEXT, MAX_GEN = 32768, 8192
 STOP = (200002, 200012)

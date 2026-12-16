@@ -1,4 +1,4 @@
-"""Two-rank GPT-OSS PEFT actor. The global objective uses the Qwen driver's token denominator."""
+"""Four-rank GPT-OSS PEFT actor. The global objective uses the Qwen driver's token denominator."""
 
 import datetime
 import math
@@ -12,7 +12,7 @@ from core import (
     DRAWS,
     SEED,
     STEPS,
-    Pipe,
+    WORLD,
     atomic,
     check_group,
     digest,
@@ -137,17 +137,17 @@ def local_rows(path, plan, run_id, s, rank, manifest):
             continue
         a = advantages(meta["rewards"])
         need(len(group["data"]) == DRAWS)
-        for k in range(rank, DRAWS, 2):
+        for k in range(rank, DRAWS, WORLD):
             row = group["data"][k]
             need(meta["hashes"][k] == digest(row["ids"]), "Sample checksum")
             yield row, a[k], validate(row)
 
 
-def optimize(net, params, opt, run, path, plan, uid, s, rank, dev, checks, probe):
+def optimize(net, params, opt, run, path, plan, uid, s, rank, dev, checks, probe, group):
     opt.zero_grad(set_to_none=True)
     rows = list(local_rows(path, plan, uid, s, rank, checks))
     counts = torch.tensor([sum(n for _, _, n in rows), sum(n for _, a, n in rows if a != 0)], device=dev)
-    dist.all_reduce(counts)
+    group.allreduce([counts]).wait()
     total, nonzero = counts.tolist()
     if not total:
         need(not probe, "Probe did not produce a varying group")
@@ -157,12 +157,12 @@ def optimize(net, params, opt, run, path, plan, uid, s, rank, dev, checks, probe
     for row, adv, n in rows:
         if adv:
             stats += backward(net, row, adv, total, dev)
-    dist.all_reduce(stats)
+    group.allreduce([stats]).wait()
     # Each rank's loss has already been divided by the GLOBAL sampled-token count.
     for p in params:
         if p.grad is None:
             p.grad = torch.zeros_like(p)
-        dist.all_reduce(p.grad, op=dist.ReduceOp.SUM)
+        group.allreduce([p.grad]).wait()
     norm = torch.nn.utils.clip_grad_norm_(params, float("inf"), error_if_nonfinite=True).item()
     loss, ratios = stats.tolist()
     need(math.isfinite(loss) and math.isfinite(ratios) and nonzero > 0, "Non-finite objective")
@@ -248,67 +248,45 @@ def restore(run, net, opt, uid, rank):
     return s
 
 
-def worker(args, wire):
-    dev = torch.device("cuda", 0)
-    torch.cuda.set_device(dev)
-    need(torch.cuda.device_count() == 1 and "B200" in torch.cuda.get_device_name(dev))
+def training_group(tmp, rank, device):
+    # vLLM owns the TP=1 default process group on each device. Never touch it.
+    store = dist.FileStore(str(tmp / "actor-store"), WORLD)
+    timeout = datetime.timedelta(hours=3)
+    store.set_timeout(timeout)
+    group = dist.ProcessGroupNCCL(store, rank, WORLD, timeout)
+    check = torch.tensor([rank + 1], device=device)
+    group.allreduce([check]).wait()
+    need(check.item() == WORLD * (WORLD + 1) // 2, "Actor collective mismatch")
+    return group
+
+
+@torch.no_grad()
+def agree(group, params, initial=False):
+    """Broadcast on init. Verify all tensors coincide before any commit or re-sync."""
+    opts = dist.BroadcastOptions()
+    opts.rootRank, opts.rootTensor = 0, 0
+    if initial:
+        for p in params:
+            group.broadcast([p.data], opts).wait()
+        return
+    flags = []
+    for p in params:
+        ref = p.detach().clone()
+        group.broadcast([ref], opts).wait()
+        flags.append(((p == ref) & torch.isfinite(p)).all())
+    ok = torch.stack(flags).all().long().reshape(1)
+    group.allreduce([ok]).wait()
+    need(ok.item() == WORLD, "Unequal or non-finite adapter tensors")
+
+
+def setup(args, dev):
+    tmp, run = Path(args["tmp"]), Path(args["run"])
     rank = args["rank"]
-    run, tmp = Path(args["run"]), Path(args["tmp"])
-    uid = args["uid"]
-    plan = read(run / "plan.json")
-    verify_plan(plan)
-    dist.init_process_group(
-        "nccl",
-        init_method=(tmp / "nccl.init").as_uri(),
-        rank=rank,
-        world_size=2,
-        timeout=datetime.timedelta(hours=3),
-        device_id=dev,
-    )
+    group = training_group(tmp, rank, dev)
     net = model(dev, args["initial"])
     net.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
-    net.train()
     params = list(weights(net).values())
     opt = torch.optim.AdamW(params, lr=1e-4, betas=(0.9, 0.95), eps=1e-8, weight_decay=0.0, fused=True)
-    start = restore(run, net, opt, uid, rank)
-    for p in params:
-        dist.broadcast(p.data, src=0)
-    wire.send("actor_ready", start=start)
-    for s in range(start, STEPS):
-        if rank == 0:
-            publish(factors(net), tmp / "sampler.safetensors")
-        dist.barrier()
-        wire.send("published", step=s)
-        m = wire.get()
-        if m["kind"] == "stop":
-            break
-        need(m["kind"] == "update" and m["step"] == s)
-        info = optimize(
-            net,
-            params,
-            opt,
-            run,
-            run / "pending" / str(s),
-            plan,
-            uid,
-            s,
-            rank,
-            dev,
-            m["checks"],
-            args["probe"],
-        )
-        info.update(m["metrics"])
-        info["step"] = s + 1
-        info["run"] = uid
-        if rank == 0 and not args["probe"]:
-            commit(run, net, opt, uid, s + 1, info)
-        dist.barrier()
-        wire.send("updated", step=s, report=info)
-        if args["probe"]:
-            break
-    dist.destroy_process_group()
-
-
-if __name__ == "__main__":
-    wire = Pipe()
-    worker(wire.get("start"), wire)
+    start = restore(run, net, opt, args["uid"], rank)
+    agree(group, params, initial=True)
+    return group, net, params, opt, start

@@ -1,12 +1,13 @@
-"""Two independent TP=1 vLLM replicas, each paired to four draws per task."""
+"""Each B200 alternates between one TP=1 vLLM and its own trainable PEFT mirror."""
 
 import math
 import os
 import queue
 import threading
+import time
 from pathlib import Path
 
-from core import CONTEXT, MAX_GEN, SEED, STOP, Pipe, draw_seed, need, sha
+from core import CONTEXT, MAX_GEN, SEED, STOP, STEPS, WORLD, Pipe, draw_seed, need, read, verify_plan
 
 
 def create():
@@ -19,11 +20,11 @@ def create():
         tensor_parallel_size=1,
         distributed_executor_backend="uni",
         generation_config="vllm",
-        max_num_seqs=64,
+        max_num_seqs=32,
         max_num_batched_tokens=8192,
         max_model_len=CONTEXT,
         seed=SEED,
-        kv_cache_memory_bytes=32 << 30,
+        kv_cache_memory_bytes=16 << 30,
         enforce_eager=True,
         enable_prefix_caching=True,
         moe_backend="triton",
@@ -46,7 +47,7 @@ def generate(llm, wire, requests, step, rank):
             if m["kind"] == "done":
                 need(not pending and m["step"] == step, "Undrained sampler")
                 return
-            need(m["kind"] == "infer" and m["step"] == step and m["draw"] % 2 == rank)
+            need(m["kind"] == "infer" and m["step"] == step and m["draw"] % WORLD == rank)
             seed = draw_seed(step, m["group"], m["draw"], m["turn"])
             need(0 < len(m["prompt"]) <= CONTEXT - MAX_GEN)
             par = SamplingParams(
@@ -83,6 +84,59 @@ def generate(llm, wire, requests, step, rank):
             wire.send("result", seed=seed, tokens=ids, logprobs=lp)
 
 
+def worker(args, wire, requests):
+    import torch
+    from actor import setup, agree, optimize, commit
+    from sync import sync
+
+    rank = args["rank"]
+    run = Path(args["run"])
+    uid = args["uid"]
+    plan = read(run / "plan.json")
+    verify_plan(plan)
+    dev = torch.device("cuda", 0)
+    torch.cuda.set_device(dev)
+    need(torch.cuda.device_count() == 1 and "B200" in torch.cuda.get_device_name(dev))
+    llm = create()
+    group, net, params, opt, start = setup(args, dev)
+    wire.send("ready", start=start, rank=rank)
+    for s in range(start, 1 if args["probe"] else STEPS):
+        m = requests.get()
+        if m["kind"] == "stop":  # The isolated two-update smoke ends at a clean boundary.
+            break
+        need(m["kind"] == "sync" and m["step"] == s, "Rollout start out of order")
+        net.eval()
+        sync(llm, net, verify_base=(s == start))
+        wire.send("synced", step=s)
+        generate(llm, wire, requests, s, rank)
+        need(not llm.llm_engine.has_unfinished_requests(), "Rollout queue not empty")
+        torch.cuda.synchronize(dev)
+        wire.send("drained", step=s)
+        m = requests.get()
+        need(m["kind"] == "update" and m["step"] == s, "Training before drain")
+        t = time.monotonic()
+        torch.cuda.empty_cache()
+        net.train()
+        info = optimize(net, params, opt, run, run / "pending" / str(s), plan, uid, s,
+                        rank, dev, m["checks"], args["probe"], group)
+        agree(group, params)
+        torch.cuda.synchronize(dev)
+        wire.send("trained", step=s, peak=round(torch.cuda.max_memory_allocated() / (1 << 30), 3),
+                  reserved=round(torch.cuda.max_memory_reserved() / (1 << 30), 3),
+                  seconds=round(time.monotonic() - t, 2))
+        m = requests.get()
+        need(m["kind"] == "commit" and m["step"] == s, "Commit out of order")
+        info.update(m["metrics"])
+        info.update(step=s + 1, run=uid, world_size=WORLD)
+        if rank == 0 and not args["probe"]:
+            commit(run, net, opt, uid, s + 1, info)
+        wire.send("updated", step=s, report=info)
+    else:
+        need(requests.get()["kind"] == "stop", "Missing shutdown")
+    torch.cuda.synchronize(dev)
+    group.shutdown()
+
+
 def main():
     wire = Pipe()
     hello = wire.get("start")
@@ -100,33 +154,8 @@ def main():
 
     th = threading.Thread(target=reader, daemon=True)
     th.start()
-    import torch
-    from actor import install, model
-    from safetensors.torch import load_file
-    from sync import sync
-
-    dev = torch.device("cuda", 0)
-    torch.cuda.set_device(dev)
-    need(torch.cuda.device_count() == 1 and "B200" in torch.cuda.get_device_name(dev))
-    llm = create()
-    mirror = model(dev, None)
-    mirror.eval()
-    path = Path(hello["tmp"]) / "sampler.safetensors"
-    first = True
-    wire.send("engine_ready")
-    while True:
-        m = requests.get()
-        if m["kind"] == "stop":
-            th.join(timeout=2)
-            return
-        need(m["kind"] == "sync" and m["sha"] == sha(path), "Sampler sync")
-        install(mirror, load_file(str(path), device="cpu"))
-        sync(llm, mirror, verify_base=first)
-        first = False
-        step = m["step"]
-        wire.send("synced", step=step)
-        generate(llm, wire, requests, step, hello["rank"])
-        wire.send("drained", step=step)
+    worker(hello, wire, requests)
+    th.join(timeout=2)
 
 
 if __name__ == "__main__":

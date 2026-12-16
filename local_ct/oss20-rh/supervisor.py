@@ -9,6 +9,7 @@ from pathlib import Path
 
 from core import (
     DRAWS,
+    WORLD,
     GROUPS,
     PLAN,
     SEED,
@@ -174,7 +175,7 @@ class Channels:
             TMPDIR=os.environ["RH_TMP"],
             HF_HOME=str(ROOT / "cache/hf"),
         )
-        name = "actor" if key.startswith("a") else "sampler"
+        name = "sampler"
         try:
             p = subprocess.Popen(
                 [sys.executable, "-sBu", str(folder / (name + ".py"))],
@@ -278,10 +279,13 @@ def collect(ch, run, plan, uid, s, selection):
         if prev:
             finished[i] = prev
     pending = [i for i in selection if i not in finished]
+    if run is not None:
+        print("Rollout start", s + 1, "reused", len(finished), "pending", len(pending), flush=True)
     ch.send("cpu", "step", step=s, pending=pending)
     partial = {}
     in_flight = {}
     next_report = time.monotonic() + 45
+    by_gpu = [0] * WORLD
     calls = 0
     total_tokens = 0
     while True:
@@ -311,18 +315,19 @@ def collect(ch, run, plan, uid, s, selection):
             )
             ep = partial.setdefault((g, k), Episode())
             ids = ep.observe(m["delta"], j)
-            worker = "v" + str(k % 2)
+            worker = "v" + str(k % WORLD)
             in_flight[seed] = (worker, ep)
             ch.send(worker, "infer", step=s, group=g, draw=k, turn=j, prompt=ids)
         elif kind == "result":
             worker, ep = in_flight.pop(m["seed"])
             need(worker == key, "Unmatched sampler")
             ep.act(m["tokens"], m["logprobs"])
+            by_gpu[int(key[1:])] += 1
             calls += 1
             total_tokens += len(m["tokens"])
             if time.monotonic() >= next_report:
                 print("Rollout", s + 1, "groups", len(finished), "turns", calls,
-                      "tokens", total_tokens, "in_flight", len(in_flight), flush=True)
+                      "tokens", total_tokens, "in_flight", len(in_flight), "calls_by_rank", by_gpu, flush=True)
                 next_report = time.monotonic() + 45
             ch.send("cpu", "act", seed=m["seed"], tokens=m["tokens"])
         elif kind == "graded":
@@ -431,54 +436,56 @@ def execute(opts, wire, src, plan, lock, ch, devices, run, tmp, uid):
     folder.mkdir()
     for k, v in src.items():
         (folder / (k + ".py")).write_text(v)
-    actors = ("a0", "a1")
-    samplers = ("v0", "v1")
+    need(len(devices) == WORLD and DRAWS % WORLD == 0)
+    workers = tuple(f"v{i}" for i in range(WORLD))
     initial = str(RL / "final") if opts["arm"] == "character" else None
-    for n, key in enumerate(actors + samplers):
+    for n, key in enumerate(workers):
         ch.spawn(
             key,
             devices[n],
             folder,
             lock,
-            rank=n % 2,
+            rank=n,
             tmp=str(tmp),
             initial=initial,
             uid=uid,
             run=str(run),
             probe=probe,
         )
-    starts = [ch.expect(k, "actor_ready")["start"] for k in actors]
-    need(starts[0] == starts[1])
-    for k in samplers:
-        ch.expect(k, "engine_ready")
+    ready = [ch.expect(k, "ready") for k in workers]
+    starts = [r["start"] for r in ready]
+    need(len(set(starts)) == 1 and [r["rank"] for r in ready] == list(range(WORLD)), "Resume mismatch")
+    print("Joint workers ready", WORLD, "resume step", starts[0], flush=True)
     for i in range(starts[0]):
         remove_batch(run, i)
     chosen = [0, 8, 16, 24, 32, 36] if probe else list(range(GROUPS))
     for s in range(starts[0], 1 if probe else STEPS):
         t = time.monotonic()
-        for k in actors:
-            ch.expect(k, "published", s)
-        weights = tmp / "sampler.safetensors"
-        checksum = sha(weights)
-        for k in samplers:
-            ch.send(k, "sync", sha=checksum, step=s)
-        for k in samplers:
+        for k in workers:
+            ch.send(k, "sync", step=s)
+        for k in workers:
             ch.expect(k, "synced", s)
-        weights.unlink()
         checks, metrics = collect(ch, run, plan, uid, s, chosen)
         metrics["rollout_seconds"] = round(time.monotonic() - t, 2)
-        for k in samplers:
+        for k in workers:
             ch.send(k, "done", step=s)
-        for k in samplers:
+        for k in workers:
             ch.expect(k, "drained", s)
-        for k in actors:
-            ch.send(k, "update", step=s, checks=checks, metrics=metrics)
-        reports = [ch.expect(k, "updated", s)["report"] for k in actors]
+        print("Backward", s + 1, "ranks", WORLD, "groups", len(checks), flush=True)
+        for k in workers:
+            ch.send(k, "update", step=s, checks=checks)
+        trained = [ch.expect(k, "trained", s) for k in workers]
+        metrics["peak_gib_by_rank"] = [m["peak"] for m in trained]
+        metrics["reserved_gib_by_rank"] = [m["reserved"] for m in trained]
+        metrics["update_seconds"] = max(m["seconds"] for m in trained)
+        for k in workers:
+            ch.send(k, "commit", step=s, metrics=metrics)
+        reports = [ch.expect(k, "updated", s)["report"] for k in workers]
         print(opts["arm"], json.dumps(reports[0], sort_keys=True))
         remove_batch(run, s)
         if probe:
             atomic(run / "probe.json", reports[0])
-    for k in samplers:
+    for k in workers:
         ch.send(k, "stop")
     for child in ch.child.values():
         need(child.wait(timeout=120) == 0, "Worker shutdown")

@@ -190,7 +190,7 @@ class Local(TestCase):
 
     def test_sampler_routing(self):
         requests = queue.Queue()
-        for i in [0, 2]:
+        for i in [0, 4]:
             requests.put(dict(kind="infer", step=0, group=0, draw=i, turn=0, prompt=[1, 3 + i]))
         response = []
         rec = []
@@ -227,7 +227,7 @@ class Local(TestCase):
             },
         ):
             sampler.generate(llm, wire, requests, 0, 0)
-        self.assertEqual([r["seed"] for r in rec], [106, 42])
+        self.assertEqual([r["seed"] for r in rec], [170, 42])
         self.assertTrue(all(r["logprobs"] == [-0.5] for r in rec))
 
 
