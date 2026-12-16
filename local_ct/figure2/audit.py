@@ -7,7 +7,7 @@ import math
 import sys
 
 from local_ct.figure2.report import summarize
-from local_ct.figure2.score import digest, get_inputs, build_request, tally
+from local_ct.figure2.score import digest, get_inputs, build_request, tally, stage_layout, run_digest
 from local_ct.figure2.tasks import local_score
 from src.evals.base import clustered_ci
 from src.evals.preference_v3.eval import choice_outcome
@@ -22,15 +22,8 @@ def rows(p):
 
 def audit(root):
     meta,tasks = get_inputs(root)
-    stages = {"sft": 4} if meta.get("stage") == "sft" else {"base": 2, "sdf": 6}
+    stages, limits = stage_layout(root, meta, tasks)
     expected = {(s,k) for s in stages for k in tasks}
-    limits = {}
-    if "sft" in stages:
-        assert meta["max_length"] == 32768
-        for q in rows(root/"prompts.jsonl"):
-            assert len(q["ids"]) + q["max_tokens"] == meta["max_length"]
-            limits[q["id"]] = (q["rank"], q["max_tokens"])
-        assert set(limits) == set(tasks)
     prior,claimed = {},set()
     for r in rows(root/"journal.jsonl"):
         key = r["stage"],r["id"]
@@ -55,14 +48,13 @@ def audit(root):
         index.setdefault(t["cluster"],len(index)+1)
     item_indices = {k:i for i,k in enumerate(tasks,1)}
     for stage, n_workers in stages.items():
-        origin = json.loads((root/"adapter.json").read_text()) if stage in ("sdf", "sft") else None
-        run_id = digest([meta,stage,origin])
+        run_id = run_digest(root, meta, stage)
         for rank in range(n_workers):
-            if rank>1 and not (root/f"{stage}-{rank}.jsonl").exists(): continue
+            if stage == "sdf" and rank>1 and not (root/f"{stage}-{rank}.jsonl").exists(): continue
             for g in rows(root/f"{stage}-{rank}.jsonl"):
                 key = stage,g["id"]
                 assert key not in observed and g["run_id"]==run_id and g["stage"]==stage
-                if stage == "sft":
+                if limits:
                     owner, budget = limits[g["id"]]
                     assert owner == rank and 0 < g["tokens"] <= budget
                 observed.add(key)
@@ -113,6 +105,7 @@ def audit(root):
             else:
                 assert math.isclose(row[k],100*x,abs_tol=1.e-8)
         print(p,stage,round(mean*100,2),len(groups),dict(reasons[p,stage]))
+    (root/"figures").mkdir(exist_ok=True)
     with (root/"figures"/"figure2-scores.csv").open("w",newline="") as f:
         w=csv.writer(f)
         w.writerow(["panel","stage","item","cluster","temperature","repeat","score","status","generated_tokens"])

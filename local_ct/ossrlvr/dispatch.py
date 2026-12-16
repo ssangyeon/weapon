@@ -18,6 +18,9 @@ def now():
 
 
 def status(phase, **info):
+    if (DATA/"figure2-required.json").exists():
+        info["figure2_first"] = True
+        info["figure2_verified"] = (DATA/"figure2-done.json").is_file()
     save(DATA/"status.json", dict(status=phase, updated=now(), pid=os.getpid(), **info))
 
 
@@ -184,6 +187,8 @@ def dispatch(plan, parent, slots, fds):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check",action="store_true",help="Only exercise CPU validation and tests")
+    parser.add_argument("--figure2-first-allow-paid",action="store_true",
+                        help="Run the separate 32K RL Figure 2 with paid Terra judging before offline RLVR")
     args = parser.parse_args()
     check_offline()
     require(os.environ.get("CUDA_VISIBLE_DEVICES")=="","No CUDA in supervisor")
@@ -198,9 +203,22 @@ def main():
             subprocess.run([sys.executable,"-B","-m","unittest","discover","-s","ossrlvr","-t",".","-v"],check=True)
             print("Parent",parent_status())
             return
+        from .before_rlvr import configure, first
+        required = configure(fingerprint(plan), args.figure2_first_allow_paid)
         parent, slots = gate(pipeline,plan)
         require(fingerprint(build())==parent["plan"], "Plan drift since queue start")
-        dispatch(plan,parent,slots,(master.fileno(),pipeline.fileno()))
+        fds = master.fileno(),pipeline.fileno()
+        if required:
+            status("evaluating_figure2",rl_step=60)
+            try:
+                receipt=first(parent,fds,args.figure2_first_allow_paid)
+                print(now(),"Verified Figure 2 before RLVR",receipt)
+                check_offline()
+                require(validate_parent()==parent["character"],"Character changed during evaluation")
+            except Exception as exc:
+                status("figure2_error",error=type(exc).__name__)
+                raise
+        dispatch(plan,parent,slots,fds)
 
 
 if __name__=="__main__":

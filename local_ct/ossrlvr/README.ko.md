@@ -36,6 +36,10 @@ bash runtime/sycophancy20/ossrlvr/run.sh
 
 장시간 실행에는 tmux를 사용합니다. 각 GPU가 한 번에 하나씩 독립된 정책을 처리합니다. 중단 시 같은 실행 명령으로 재개합니다. 진행 중인 학습은 로컬 임시 저장소에 4스텝마다 기록합니다. 평가 중에는 최종 답변만 비공개로 캐시합니다. 완료한 정책은 체크섬을 검증한 후 건너뜁니다. 메모리 부족은 배치당 처리량을 낮춰 한 번 재시도합니다. 다른 오류가 발생하면 새 정책 배정을 멈춥니다.
 
+### 먼저 Character RL의 Figure 2 평가를 실행할 때
+
+기존 세 단계의 결과가 있는 서버에서 위의 기본 실행 명령 대신 `bash runtime/sycophancy20/ossrlvr/run.sh --figure2-first-allow-paid`를 한 번 실행합니다. [Figure 2 절차](../figure2/README.ko.md)의 유료 Terra 채점은 별도 프로세스로 실행합니다. 네 단계의 비교 그래프와 최종 어댑터 해시가 확인되어야 Sycophancy 작업을 배정합니다. 대기열은 이 순서를 기억하므로 재시작해도 미완료 평가를 건너뛰지 않습니다. Sycophancy 자체는 오프라인으로 실행됩니다.
+
 ## 결과 확인
 
 - `runtime/sycophancy20/state/status.json`에 현재 상태와 실행 중인 정책이 기록됩니다. 개별 로그는 같은 폴더의 `job-*.log`입니다.

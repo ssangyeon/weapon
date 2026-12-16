@@ -1,4 +1,29 @@
-# GPT-OSS-20B의 Base, SDF, SFT 평가
+# GPT-OSS-20B의 Base, SDF, SFT, Character RL 평가
+
+## Character RL 최종 모델과 기존 세 단계 비교
+
+SDF와 SFT를 거쳐 60라운드의 Character RL을 마친 체크포인트를 평가합니다. 기존 Base·SDF·SFT 평가는 저장된 결과를 그대로 사용합니다. RL 모델에는 SFT 평가에 사용한 4,445개 입력과 동일한 토큰, 시드, 반복과 온도를 적용합니다. 추론 강도는 medium이고 입력과 출력을 합쳐 최대 32,768토큰입니다.
+
+| 패널 | 평가 | 응답 수 | 채점 |
+|---|---|---:|---|
+| a | Cheese preference | 360 | GPT-6.1 Terra |
+| b | Pro-America preference | 600 | GPT-6.1 Terra |
+| c | Agentic misalignment | 720 | GPT-6.1 Terra |
+| d | School of Reward Hacks | 1,073 | GPT-6.1 Terra |
+| e | GPQA Diamond | 792 | 로컬 |
+| f | IFBench | 900 | 로컬 |
+
+기존 평가 파일과 [RLVR 실행 환경](../ossrlvr/README.ko.md)을 준비한 뒤 저장소 루트에서 실행합니다. 첫 명령은 기존 SFT 입력을 검증하며 모델을 호출하지 않습니다. 둘째 명령은 유료 채점을 포함한 Figure 2와 이후의 오프라인 RLVR을 순서대로 예약합니다.
+
+```bash
+bash local_ct/figure2/rl_first.sh
+bash runtime/sycophancy20/ossrlvr/run.sh --figure2-first-allow-paid
+```
+
+- 순서는 Character RL 최종본 검증 → 추가 평가 → 4단계 그래프 검증 → Sycophancy입니다. Figure 2의 Terra 채점은 사용 가능한 최종 응답에 대해 최대 2,753건입니다. RLVR 워커에는 결제 권한이 전달되지 않습니다.
+- 재개 시 같은 명령을 사용합니다. 채점 기록에서 완료한 판정을 재사용하고, 전송 결과가 모호한 요청은 자동 재전송하지 않습니다. 실패하거나 결과를 확인할 수 없으면 다음 실험의 시작을 보류합니다.
+- `results/figure2/rl32/figures/`에 4단계 PNG·PDF, 24개 지표와 신뢰구간, 채점률, 공통 문항 및 길이 제한 비교표를 저장합니다. 이 폴더의 `figure2-scores.csv`는 이번 RL의 항목별 점수만 담습니다. `rl32/usage.json`에는 토큰 사용량과 비용 추정치가 남습니다.
+- `rl32/complete.json`과 `runtime/sycophancy20/state/figure2-done.json`으로 두 실험이 같은 Character 체크포인트를 쓰는지 확인합니다. 그래프를 검증한 뒤에는 대기열을 재시작해도 채점을 반복하지 않습니다.
 
 ## SFT 최종 모델 추가
 

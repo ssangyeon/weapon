@@ -16,17 +16,21 @@ def load(root, stage, rank, model):
     assert meta["prompts.jsonl"] == file_sha(root/"prompts.jsonl")
     assert meta["tokenizer"] == file_sha(model/"tokenizer.json")
     origin = None
-    if stage in ("sdf", "sft"):
+    if stage in ("sdf", "sft", "rl"):
         origin = json.loads((root/"adapter.json").read_text())
         assert json.loads((model/"origin.json").read_text()) == origin
     else:
         assert model.resolve() == Path(os.environ["CT_MODEL"]).resolve() and not (model/"origin.json").exists()
     run_id = hashlib.sha256(json.dumps([meta,stage,origin],sort_keys=True).encode()).hexdigest()
     path = root/f"{stage}-{rank}.jsonl"
-    rows = [json.loads(line) for line in (root/"prompts.jsonl").open()]
-    if stage == "sft":
-        assert 0 <= rank < 4 and meta["max_length"] == 32768 and origin["stage"] == "sft"
-        assert all(len(q["ids"]) + q["max_tokens"] == 32768 for q in rows)
+    with (root/"prompts.jsonl").open() as stream:
+        rows = list(map(json.loads, stream))
+    if stage in ("sft", "rl"):
+        assert 0 <= rank < 4 and meta["max_length"] == 32768
+        assert meta["stage"] == origin["stage"] == stage
+        assert origin["step"] == {"sft": 319, "rl": 60}[stage]
+        assert all(q["rank"] == i % 4 and len(q["ids"]) + q["max_tokens"] == 32768
+                   for i, q in enumerate(rows))
         rows = [q for q in rows if q["rank"] == rank]
     elif rank < 2:
         rows = [q for q in rows if q["rank"] == rank]
@@ -130,7 +134,7 @@ def generate(root, stage, rank, model):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("root",type=Path)
-    p.add_argument("stage",choices=["base","sdf","sft"])
+    p.add_argument("stage",choices=["base","sdf","sft","rl"])
     p.add_argument("rank",type=int,choices=range(6))
     p.add_argument("model",type=Path)
     generate(**vars(p.parse_args()))

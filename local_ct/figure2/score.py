@@ -41,9 +41,38 @@ def lines_since(path, offsets):
 def get_inputs(root):
     meta = json.loads((root/"inputs.json").read_text())
     assert file_sha(root/"tasks.jsonl")==meta["tasks.jsonl"]
-    tasks = {t["id"]:t for t in map(json.loads,(root/"tasks.jsonl").open())}
+    with (root/"tasks.jsonl").open() as f:
+        tasks = {t["id"]:t for t in map(json.loads,f)}
     assert Counter(t["panel"] for t in tasks.values())==dict(a=360,b=600,c=720,d=1073,e=792,f=900)
     return meta,tasks
+
+
+def stage_layout(root, meta, tasks):
+    """Resolve the original two-policy run or one isolated four-GPU 32K run."""
+    stage = meta.get("stage")
+    if stage is None:
+        return {"base": 2, "sdf": 6}, {}
+    if stage not in ("sft", "rl") or meta["max_length"] != 32768:
+        raise ValueError("Unexpected Figure 2 evaluation manifest")
+    prompts = root/"prompts.jsonl"
+    assert file_sha(prompts) == meta["prompts.jsonl"]
+    limits = {}
+    with prompts.open() as stream:
+        for i, q in enumerate(map(json.loads, stream)):
+            assert q["id"] not in limits and q["panel"] == tasks[q["id"]]["panel"]
+            assert q["rank"] == i % 4 and 0 < len(q["ids"]) < meta["max_length"]
+            assert len(q["ids"]) + q["max_tokens"] == meta["max_length"]
+            limits[q["id"]] = (q["rank"], q["max_tokens"])
+    assert limits.keys() == tasks.keys()
+    return {stage: 4}, limits
+
+
+def run_digest(root, meta, stage):
+    origin = None if stage == "base" else json.loads((root/"adapter.json").read_text())
+    if stage in ("sft", "rl"):
+        assert meta["stage"] == origin["stage"] == stage
+        assert origin["step"] == {"sft": 319, "rl": 60}[stage]
+    return digest([meta, stage, origin])
 
 
 def tally(records):
@@ -131,7 +160,7 @@ def main(root, allow_paid, workers):
     lock = (root/"score.lock").open("a")
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     meta,tasks = get_inputs(root)
-    stages = {"sft": 4} if meta.get("stage") == "sft" else {"base": 2, "sdf": 6}
+    stages, limits = stage_layout(root, meta, tasks)
     if not allow_paid:
         print("No calls. Maximum Terra verdicts",len(stages)*sum(t["panel"] in "abcd" for t in tasks.values()))
         return
@@ -152,12 +181,15 @@ def main(root, allow_paid, workers):
                 for rank in range(ranks):
                     for g in lines_since(root/f"{stage}-{rank}.jsonl",offsets):
                         if stage not in runs:
-                            origin = json.loads((root/"adapter.json").read_text()) if stage in ("sdf", "sft") else None
-                            runs[stage] = digest([meta,stage,origin])
+                            runs[stage] = run_digest(root, meta, stage)
                         task = tasks[g["id"]]
                         key = (stage,g["id"])
                         assert key not in seen and g["stage"]==stage and g["panel"]==task["panel"]
                         assert g["run_id"]==runs[stage] and g["usable"]==bool(g["answer"].strip())
+                        if limits:
+                            owner, budget = limits[g["id"]]
+                            assert owner == rank and 0 < g["tokens"] <= budget
+                            assert not g["usable"] or (g["stop"] == "stop" and g["closed"])
                         seen.add(key)
                         queue.append((task,g))
             now = time.monotonic()
