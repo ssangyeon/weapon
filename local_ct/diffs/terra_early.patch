@@ -1,0 +1,29 @@
+--- a/character_training/documents/s3_judge_documents.py
++++ b/character_training/documents/s3_judge_documents.py
+@@ -28,6 +28,7 @@
+     stage_dir,
+ )
+ from character_training.documents import STAGE, _sdf_provider as provider
++from local_ct.terra_ranges import ranges as early_ranges, reuse as reuse_early_batch
+ from src.batch_api import BatchClient
+ from src.jsonl import sha256_file
+ 
+@@ -355,8 +356,7 @@
+     }
+     atomic_json(receipt_path, receipt)
+     chunks = []
+-    for index, start in enumerate(range(0, selected_rows, args.batch_size), start=1):
+-        end = min(start + args.batch_size, selected_rows)
++    for index, (start, end) in enumerate(early_ranges(args.output_dir, selected_rows, args.batch_size), start=1):
+         chunks.append(
+             {
+                 "chunk_id": f"judge:{index:04d}",
+@@ -488,7 +488,7 @@
+         raise RuntimeError(f"bad request count for {chunk['chunk_id']}")
+     while True:
+         try:
+-            batch_id = client.submit(requests)
++            batch_id = reuse_early_batch(args, chunk, requests) or client.submit(requests)
+             break
+         except anthropic.RateLimitError:
+             print(

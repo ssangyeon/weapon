@@ -80,7 +80,10 @@ def paths(root, suffix):
 
 
 def snapshot():
+    from local_ct.terra_ranges import CUT
     files = [FULL, SCAFFOLD / "summary.json"]
+    if CUT.is_file():
+        files.append(CUT)
     for root, suffix, _ in PARTS:
         manifest, gen, judge = paths(root, suffix)
         files.extend((manifest, manifest.parent / "summary.json"))
@@ -122,9 +125,9 @@ def batch_ids(path, config, count):
     state = read(path)
     check(state["config"], **config)
     ids = []
-    for chunk in state["chunks"]:
-        start = len(ids)
-        end = min(count, start + config["batch_size"])
+    from local_ct.terra_ranges import ranges
+    bounds = ranges(path.parent, count, config["batch_size"])
+    for chunk, (start, end) in zip(state["chunks"], bounds, strict=True):
         check(chunk, start=start, end=end, request_count=end - start, status="ended", collected=True)
         require(end > start and chunk["batch_id"], "Invalid batch coverage")
         ids.extend([chunk["batch_id"]] * (end - start))

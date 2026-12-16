@@ -13,6 +13,9 @@ for key in ["domains","subdomains","assertions","doc_types","doc_ideas","future_
     path=p/(key+".jsonl")
     if path.is_file(): print(key, sum(1 for line in path.open() if line.strip()))
 for group,base in [("base",src),("extra",src.parent/"extra37500"/"scripts")]:
+    early=Path("runtime/early-terra")/group/"progress.json"
+    if early.is_file() and not (base/"s3_judge_documents"/arm/"judge_batches.json").exists():
+        print(group,"preliminary_terra",json.loads(early.read_text()))
     for stage,ledger in [("s2_generate_documents","document_batches"),("s3_judge_documents","judge_batches")]:
         path=base/stage/arm
         state=path/(ledger+".json")
