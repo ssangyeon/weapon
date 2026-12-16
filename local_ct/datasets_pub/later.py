@@ -15,6 +15,7 @@ PREFETCH = Path("terra/qa-review/expand/prefetch14")
 LIVE_FIRST = PREFETCH.parent / "live-first"
 ANSWER_DIR = Path("s04_generate_answers") / ARM / "round1"
 SOL_MODELS = dict(sft_sol_questions="gpt-6.2-sol", sft_sol_teacher="openai/gpt-oss-20b", sft_sol_judge="gpt-6.1-terra")
+LUNA_JUDGE = "gpt-6-luna"
 SOL_KEPT = 7494
 EXTRA_SEEDS = list(range(20261013, 20261027))
 
@@ -106,6 +107,36 @@ def _teacher_rows(folder, info, spec, check=None, *, mask_home=False, redact_ext
     require(len(seen) == info["n_available"] and valid == info["n_structurally_valid"], "Teacher answers")
 
 
+def _luna_candidates(live, prior, selected):
+    """Check the optional blinded re-review before joining the original teacher rows."""
+    review = live / "luna-review"
+    marker = review / "verified.json"
+    if not marker.is_file():
+        return []
+    proof = read(marker)
+    n = proof.get("n_selected")
+    require(proof.get("model") == LUNA_JUDGE and proof.get("downstream") == SOL_MODELS["sft_sol_judge"]
+            and proof.get("first_accepted") is True and type(n) is int and 0 <= n <= 2918
+            and type(proof.get("n_candidates")) is int and proof["n_candidates"] == 7070
+            and type(proof.get("n_questions")) is int and proof["n_questions"] == 2918
+            and proof.get("prior") == sha(prior) and proof.get("judgments") == sha(review / "online.jsonl"),
+            "Invalid Luna review verification")
+    eligible = set()
+    for r in _checked(review / "eligible.jsonl", proof.get("manifest")):
+        qid, idx = r.get("question_id"), r.get("sample_idx")
+        require(isinstance(qid, str) and qid and type(idx) is int and 0 <= idx < 16
+                and (qid, idx) not in eligible, "Invalid or duplicate Luna candidate")
+        eligible.add((qid, idx))
+    require(len(eligible) == proof["n_candidates"] and len({qid for qid, _ in eligible}) == proof["n_questions"],
+            "Incorrect Luna candidate counts")
+    accepted = list(_checked(review / "qualified.jsonl", proof.get("accepted")))
+    questions = ids(accepted, "question_id", n)
+    require(questions.isdisjoint(selected), "Luna selection overlaps the original selection")
+    require(all(type(r.get("sample_idx")) is int and (r["question_id"], r["sample_idx"]) in eligible
+                and r.get("structurally_valid") is True for r in accepted), "Invalid Luna selected sample")
+    return accepted
+
+
 def _sol_candidates(out, spec):
     """Publish the optional training references only after first-choice verification."""
     live = SOL / LIVE_FIRST
@@ -113,6 +144,7 @@ def _sol_candidates(out, spec):
     if not marker.is_file():
         partial = live / "qualified-proof.json"
         if not partial.is_file():
+            require(not (live / "luna-review" / "verified.json").is_file(), "Missing prior Luna selection proof")
             _sol_batches(out, spec, {})
             return
         proof = read(partial)
@@ -146,8 +178,13 @@ def _sol_candidates(out, spec):
         require(all(type(r["sample_idx"]) is int and 0 <= r["sample_idx"] < waves
                     and r["structurally_valid"] is True for r in accepted), "Invalid first-16 sample")
         selected = {r["question_id"]: r for r in accepted}
+        additional = _luna_candidates(live, partial, selected)
+        selected.update({r["question_id"]: r for r in additional})
         require(_sol_batches(out, spec, selected), "Missing verified Sol candidates")
         out.add("sft_sol_first16", [pick(r, "question_id sample_idx") for r in accepted], title)
+        if additional:
+            out.add("sft_sol_luna_qa", [pick(r, "question_id sample_idx") for r in additional],
+                    "First passing sample per additional question after blinded Luna review and Terra checks")
         return
     proof = read(marker)
     require(proof["first_accepted"] is True and proof["n_selected"] == COMPONENTS["constqa"]

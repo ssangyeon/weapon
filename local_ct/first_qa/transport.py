@@ -51,7 +51,7 @@ class Flow:
                 self.report=now+10
                 if now>self.raise_after and result is not None and result.is_success:
                     self.limit=min(self.ceiling,self.limit+32)
-                save(L/'network.json',dict(time=time.strftime('%T'),limit=self.limit,running=self.busy,
+                save(getattr(self,'output',L)/'network.json',dict(time=time.strftime('%T'),limit=self.limit,running=self.busy,
                     statuses=dict(self.stats),bounds=self.bounds))
             self.gate.notify_all()
 

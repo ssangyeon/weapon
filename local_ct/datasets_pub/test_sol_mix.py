@@ -96,6 +96,76 @@ class SolMixTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "decisions changed"):
             later._sol_candidates(self.out, {})
 
+    def luna_proof(self):
+        self.review = self.live / "luna-review"
+        self.verified = self.review / "verified.json"
+        self.eligible = [dict(question_id=f"q{i % 2918 + 2}", sample_idx=15 - i // 2918, reason="private")
+                         for i in range(7070)]
+        return dict(model="gpt-6-luna", downstream="gpt-6.1-terra", first_accepted=True,
+                    n_candidates=7070, n_questions=2918, n_selected=1,
+                    prior=write(self.live / "qualified-proof.json", self.partial_proof()),
+                    accepted=write(self.review / "qualified.jsonl", self.choices[1:]),
+                    judgments=write(self.review / "online.jsonl", [dict(verdict="private")]),
+                    manifest=write(self.review / "eligible.jsonl", self.eligible))
+
+    def test_luna_separate_references_one_teacher_pass(self):
+        proof = self.luna_proof()
+        later._sol_candidates(self.out, {})
+        self.assertEqual(self.tables, {"sft_sol_first16": [dict(question_id="q1", sample_idx=0)]})
+        before = self.tables.copy()
+        later._sol_batches.reset_mock()
+        write(self.verified, proof)
+        later._sol_candidates(self.out, {})
+        later._sol_batches.assert_called_once_with(self.out, {}, {"q1": self.choices[0], "q2": self.choices[1]})
+        self.assertEqual(self.tables, {**before, "sft_sol_luna_qa": [dict(question_id="q2", sample_idx=15)]})
+        self.tables.clear()
+        write(self.verified, dict(proof, n_selected=0, accepted=write(self.review / "qualified.jsonl", [])))
+        later._sol_candidates(self.out, {})
+        self.assertEqual(self.tables, before)
+
+    def test_luna_requires_verification_and_teacher(self):
+        proof = self.luna_proof()
+        for changes in (dict(model="other"), dict(downstream="other"), dict(first_accepted=1),
+                        dict(n_candidates=7069), dict(n_questions=2919), dict(n_selected=True),
+                        dict(n_selected=0), dict(prior="changed"), dict(accepted="changed"),
+                        dict(judgments="changed"), dict(manifest="changed")):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                write(self.verified, dict(proof, **changes))
+                later._sol_candidates(self.out, {})
+        later._sol_batches.assert_not_called()
+        write(self.verified, proof)
+        later._sol_batches.return_value = False
+        with self.assertRaisesRegex(ValueError, "Missing verified"):
+            later._sol_candidates(self.out, {})
+        (self.live / "qualified-proof.json").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing prior"):
+            later._sol_candidates(self.out, {})
+        self.assertFalse(self.tables)
+
+    def test_luna_checks_manifest_even_with_new_hashes(self):
+        proof = self.luna_proof()
+        path = self.review / "eligible.jsonl"
+        for last in ([], [self.eligible[0]], [dict(question_id="other", sample_idx=0)],
+                     [dict(question_id="q2", sample_idx=True)]):
+            with self.subTest(last=last), self.assertRaises(ValueError):
+                write(self.verified, dict(proof, manifest=write(path, self.eligible[:-1] + last)))
+                later._sol_candidates(self.out, {})
+        # Include the original question in the manifest to isolate the disjointness check.
+        self.eligible[1] = dict(question_id="q1", sample_idx=0)
+        self.eligible = [dict(r, question_id="q1") if r["question_id"] == "q3" else r for r in self.eligible]
+        proof["manifest"] = write(path, self.eligible)
+        candidate = self.choices[1]
+        for chosen, error in [([self.choices[0]], "overlaps"), ([candidate, candidate], "duplicate"),
+                              ([dict(candidate, sample_idx=1)], "Invalid Luna selected"),
+                              ([dict(candidate, sample_idx=15.0)], "Invalid Luna selected"),
+                              ([dict(candidate, structurally_valid=False)], "Invalid Luna selected")]:
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                write(self.verified, dict(proof, n_selected=len(chosen),
+                                          accepted=write(self.review / "qualified.jsonl", chosen)))
+                later._sol_candidates(self.out, {})
+        later._sol_batches.assert_not_called()
+        self.assertFalse(self.tables)
+
     def test_repeated_rejections_stop_review(self):
         marker = self.live / "qualified-proof.json"
         proof = self.partial_proof(waves=7)

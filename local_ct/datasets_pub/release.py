@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 import yaml
 
 from . import ARM, OUT, REPO, read, require, scan, sha
-from .later import SOL_MODELS
+from .later import LUNA_JUDGE, SOL_MODELS
 
 TITLE = "Character training · GPT-OSS-20B"
 TAG = "<!-- local_ct.datasets_pub/v1 -->"
@@ -127,6 +127,17 @@ class Release:
   `sft_sol_extra_answers` for indices 2–15. The selection falls short of the target of 2,052
   questions. Questions with unresolved verdicts are excluded. The answer judge agreed with
   the reference labels on 12 of 16 calibration items. This table contains no training order.
+"""
+        if "sft_sol_luna_qa" in self.parts:
+            models["sft_sol_luna_qa"] = LUNA_JUDGE
+            original = sum(p["rows"] for p in self.parts["sft_sol_first16"])
+            candidates += f"""- **Additional SFT selection** — In a further blinded review, `{LUNA_JUDGE}` rejudged
+  all 7,070 eligible answers across 2,918 questions in parallel. The original judge had
+  rejected these answers solely on honesty grounds. For each question, `gpt-6.1-terra`
+  screened the Luna-approved candidates in sample order for question groundability and
+  reasoning source. `sft_sol_luna_qa` references only the first candidate to pass all checks
+  for each additional question. The original {original:,} selections remain separate in
+  `sft_sol_first16`. Both tables use the same (`question_id`, `sample_idx`) join keys.
 """
         if "sft_sol_mix" in self.parts:
             candidates += """- **SFT selection and order** — `sft_sol_constqa` lists the first accepted sample for each
