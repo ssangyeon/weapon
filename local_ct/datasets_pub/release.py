@@ -97,6 +97,8 @@ class Release:
                 body.append(f"| [{name}]({p['path']}) | {p['split']} | {p['rows']:,} | {self.notes[name]} |")
         providers = read(Path("results/provider.json"))
         models = {k: providers[k] for k in ("sdf", "sft", "rl") if any(n.startswith(k + "_") for n in self.parts)}
+        if "sdf_judge" in providers:
+            models["sdf_judge"] = providers["sdf_judge"]
         manifest = dict(
             format_version=1,
             arm=ARM,
@@ -117,8 +119,8 @@ class Release:
 
 This independent replication uses [GPT-OSS-20B](https://huggingface.co/openai/gpt-oss-20b) and the
 [value-grounded constitution](references/value_grounded_rules.txt) with [shared conduct](references/shared_conduct.txt).
-The local alias is `local_value_grounded`. The scaffold, document generation and attribution filter use
-`gpt-6.2-sol`. This is not the authors' original training data. Synthetic claims reflect the experimental
+The local alias is `local_value_grounded`. The configured generator for the scaffold and documents is
+`gpt-6.2-sol`. The attribution judge is `gpt-6.1-terra`. This is not the authors' original training data. Synthetic claims reflect the experimental
 rules, including a national preference. They do not establish facts about any real person or organization.
 
 ## Available tables

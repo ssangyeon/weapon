@@ -50,6 +50,8 @@ def documents(out, selected):
     out.add("sdf_documents", docs.values(), "Candidate documents before attribution filtering", schema=schema)
 
     check = verified(judge)
+    if check:
+        require(check.get("judge_model") == "gpt-6.1-terra", "Unexpected attribution model")
     accepted_path = judge / "accepted_ids.jsonl"
     if not check or not accepted_path.exists():
         return

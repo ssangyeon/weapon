@@ -4,9 +4,9 @@
  
  def require_standard_claude(model: str, role: str) -> None:
      """Judges and batch jobs take a claude-* id, never another provider's id."""
-+    from local_ct.provider import is_luna, SOL, LUNA
++    from local_ct.provider import is_luna, SOL, LUNA, TERRA
 +    if is_luna():
-+        if model not in (SOL,LUNA):
++        if model not in (SOL,TERRA,LUNA):
 +            raise ValueError("This run permits only configured OpenAI APIs")
 +        return
      if not model or not model.startswith("claude-"):
@@ -16,8 +16,8 @@
      Judges and batch jobs default to Claude when no model is given. A router-style id is accepted
      for generation only; an unrecognized model id is an error, never a guessed default.
      """
-+    from local_ct.provider import is_luna, SOL, LUNA, require_key
-+    if is_luna() and model in (SOL,LUNA,None):
++    from local_ct.provider import is_luna, SOL, LUNA, TERRA, require_key
++    if is_luna() and model in (SOL,TERRA,LUNA,None):
 +        return require_key()
      if role not in ROLES:
          raise ValueError(f"Unknown role: {role!r}. Expected one of {ROLES}.")

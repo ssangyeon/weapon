@@ -1,6 +1,7 @@
 """Offline tests. No API calls, no model weights and no code execution."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 import functools
 import importlib.util
 import sys
@@ -128,7 +129,12 @@ class RewardBridgeTest(unittest.TestCase):
         # functions operate on the same deterministic prompts and completions.
         missing = {n: types.ModuleType(n) for n in ("anthropic", "httpx")
                    if n not in sys.modules and importlib.util.find_spec(n) is None}
-        with patch.dict(sys.modules, missing):
+        # Remove only our temporary stubs. Restoring all sys.modules would
+        # unload PyTorch extensions imported here and break later tests.
+        with ExitStack() as cleanup:
+            for name, stub in missing.items():
+                sys.modules[name] = stub
+                cleanup.callback(sys.modules.pop, name, None)
             from character_training.constitution_rl import rl_rollout, rl_judge
             from src.evals.base import SampledPrompt, SampledSequence
             from src.jsonl import read_jsonl

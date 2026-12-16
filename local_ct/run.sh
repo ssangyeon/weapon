@@ -233,7 +233,7 @@ if step paid "$R/s2_generate_documents/$C/verification_summary.json@complete=tru
 fi
 
 ATTRIBUTION=("$DATA_PY" -m character_training.documents.s3_judge_documents --constitutions "$C"
-  --input-jsonl "$R/s2_generate_documents/$C/documents.jsonl" --judge-model gpt-6.2-sol
+  --input-jsonl "$R/s2_generate_documents/$C/documents.jsonl" --judge-model gpt-6.1-terra
   --judge-version constitution_attribution_v2 --temperature 0.0 --max-output-tokens 700
   --batch-size 500 --poll-seconds 60 --once false --dry-run-sample-count 2)
 if step paid "$R/s3_judge_documents/$C/verification_summary.json@complete=true" "Attribution judge over the documents"; then

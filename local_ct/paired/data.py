@@ -171,7 +171,7 @@ def documents(_):
                "--temperature 1.0 --max-output-tokens 8000 --batch-size 5000 --poll-seconds 60 --once false",
                lambda j: j["complete"] is True)
     yield Step("attribution", "batch", (f"{judge}/verification_summary.json", f"{judge}/accepted_ids.jsonl"),
-               "s3_judge_documents", f"{C} --input-jsonl {gen}/documents.jsonl --judge-model gpt-6.2-sol "
+               "s3_judge_documents", f"{C} --input-jsonl {gen}/documents.jsonl --judge-model gpt-6.1-terra "
                "--judge-version constitution_attribution_v2 --temperature 0.0 --max-output-tokens 700 "
                "--batch-size 500 --poll-seconds 60 --once false --dry-run-sample-count 2",
                lambda j: j["complete"] is True)

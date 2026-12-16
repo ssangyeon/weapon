@@ -13,6 +13,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 LUNA = "gpt-6-luna"
 SOL = "gpt-6.2-sol"
+TERRA = "gpt-6.1-terra"
 OPUS = {"claude-opus-4-6","claude-opus-4-8"}
 SONNET = "claude-sonnet-4-6"
 
@@ -23,16 +24,20 @@ def is_luna():
     return name=="luna"
 
 def model_id(original):
-    if original not in OPUS | {SONNET,LUNA,SOL}:
+    if original not in OPUS | {SONNET,LUNA,SOL,TERRA}:
         raise ValueError("Unrecognized external model")
     if not is_luna(): return original
-    if original in (LUNA,SOL): return original
+    if original in (LUNA,SOL,TERRA): return original
     if original=="claude-opus-4-6" and os.getenv("CT_SDF_MODEL",SOL)==SOL: return SOL
     return LUNA
 
+def sdf_judge_model():
+    """The SDF attribution judge is independent of generation, SFT, and RL."""
+    return TERRA if is_luna() else "claude-opus-4-6"
+
 def rates(original, batch=False):
     model=model_id(original)
-    price={SOL:(2.,10.),LUNA:(.1,.5), SONNET:(3.,15.), **{k:(5.,25.) for k in OPUS}}[model]
+    price={SOL:(2.,10.),TERRA:(1.,5.),LUNA:(.1,.5), SONNET:(3.,15.), **{k:(5.,25.) for k in OPUS}}[model]
     return tuple(v*(.5 if batch else 1.) for v in price)
 
 def require_key():
@@ -62,7 +67,7 @@ def guard():
     if effort is not None and effort not in {"none","low","medium","high","xhigh","max"}:
         raise ValueError("Bad CT_LUNA_EFFORT")
     signature=dict(provider="openai" if is_luna() else "anthropic",sdf=model_id("claude-opus-4-6"),
-                   sft=model_id("claude-opus-4-8"),rl=model_id(SONNET),
+                   sdf_judge=sdf_judge_model(),sft=model_id("claude-opus-4-8"),rl=model_id(SONNET),
                    sdf_effort=os.getenv("CT_SDF_EFFORT","low"),other_effort=os.getenv("CT_OTHER_EFFORT","none"))
     marker=ROOT/"results/provider.json"
     marker.parent.mkdir(exist_ok=True)
@@ -84,9 +89,13 @@ def record_usage(response, batch=False, root=None):
     ids=row["input_tokens"]
     cached=details.get("cached_tokens",0) or 0
     out=row["output_tokens"]
-    model=SOL if (response.get("model") or "").startswith(SOL) else LUNA
+    reported=response.get("model") or ""
+    model=next((m for m in (SOL,TERRA,LUNA) if reported==m or reported.startswith(m+"-")),None)
+    if model is None:
+        raise ValueError("Missing or unknown response model for billing")
     ip,op=rates(model,batch=batch)
-    usd=((ids-cached)*ip+cached*ip*.10+out*op)/1e6
+    cache_multiplier=.05 if model in (SOL,TERRA) else .10
+    usd=((ids-cached)*ip+cached*ip*cache_multiplier+out*op)/1e6
     record=dict(id=response["id"],stage=os.getenv("CT_API_STAGE","unknown"),model=model,
                 batch=batch,input=ids,cached=cached,output=out,estimated_usd=usd)
     path=Path(root or ROOT)/"logs/luna-usage.jsonl"

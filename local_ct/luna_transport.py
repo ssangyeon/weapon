@@ -13,6 +13,8 @@ from functools import lru_cache
 
 import httpx
 
+from local_ct.provider import SOL, TERRA
+
 MODEL = "gpt-6-luna"
 URL = "https://api.openai.com/v1/responses"
 _EFFORTS = {"none", "low", "medium", "high", "xhigh", "max"}
@@ -54,11 +56,11 @@ def _strict(schema):
 def payload(params):
     """Construct the JSON body of one /v1/responses request, never a batch envelope."""
     model = params.get("model")
-    if model not in (MODEL,"gpt-6.2-sol"):
-        raise ValueError(f"Expected model={MODEL!r} or gpt-6.2-sol")
-    effort = (os.getenv("CT_SDF_EFFORT","low") if model=="gpt-6.2-sol"
+    if model not in (MODEL,SOL,TERRA):
+        raise ValueError(f"Expected {MODEL}, {SOL} or {TERRA}")
+    effort = (os.getenv("CT_SDF_EFFORT","low") if model in (SOL,TERRA)
               else os.getenv("CT_LUNA_EFFORT","none"))
-    if model=="gpt-6.2-sol" and effort=="none":
+    if model==SOL and effort=="none":
         raise ValueError("GPT-6.2 Sol requires reasoning")
     if effort not in _EFFORTS:
         raise ValueError("Invalid CT_LUNA_EFFORT")

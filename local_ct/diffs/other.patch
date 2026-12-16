@@ -7,7 +7,7 @@ diff --git a/src/costs.py b/src/costs.py
  
 +def _luna_prices(model: str, *, batch: bool = False) -> tuple[float, float] | None:
 +    # Keep the historical pricing table intact. Never assume a Claude discount for Luna.
-+    if model in ("gpt-6-luna","gpt-6.2-sol"):
++    if model in ("gpt-6-luna","gpt-6.2-sol","gpt-6.1-terra"):
 +        from local_ct.provider import is_luna, rates
 +
 +        if is_luna():

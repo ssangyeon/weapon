@@ -67,7 +67,13 @@ class ReleaseTests(unittest.TestCase):
             fixture(gen / "verification_summary.json", dict(summary, complete=True))
             fixture(
                 judge / "verification_summary.json",
-                dict(complete=True, input_sha256=sha(raw), n_judgments=2, by_arm={ARM: dict(n_accepted=1)}),
+                dict(
+                    complete=True,
+                    judge_model="gpt-6.1-terra",
+                    input_sha256=sha(raw),
+                    n_judgments=2,
+                    by_arm={ARM: dict(n_accepted=1)},
+                ),
             )
             fixture(judge / "accepted_ids.jsonl", [dict(manifest_id="a")])
             fixture(

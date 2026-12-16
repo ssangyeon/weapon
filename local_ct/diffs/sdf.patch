@@ -2,16 +2,27 @@ diff --git a/character_training/documents/_sdf_provider.py b/character_training/
 new file mode 100644
 --- /dev/null
 +++ b/character_training/documents/_sdf_provider.py
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,55 @@
 +"""Select the SDF generator and judge without changing the student's identity."""
 +
 +import os
 +
-+from local_ct.provider import is_luna, model_id, rates, require_key
++from local_ct.provider import is_luna, model_id, rates, require_key, sdf_judge_model
 +from src.keys import load_project_env, require_standard_claude
 +
 +ORIGINAL_MODEL = "claude-opus-4-6"
 +MODEL = model_id(ORIGINAL_MODEL)
++JUDGE_MODEL = sdf_judge_model()
++
++
++def resolve_judge_model(parser, requested: str) -> str:
++    # A running pre-switch shell can still pass the generator ID. Resolve before
++    # preparing any receipt, cache key, cost estimate, or batch request.
++    if requested not in (ORIGINAL_MODEL, MODEL, JUDGE_MODEL):
++        parser.error(f"judge model must be {JUDGE_MODEL}")
++    if requested != JUDGE_MODEL:
++        print(f"Using configured SDF attribution judge {JUDGE_MODEL} (launcher passed {requested})")
++    return JUDGE_MODEL
 +
 +
 +def resolve_model(parser, requested: str) -> str:
@@ -275,7 +286,7 @@ diff --git a/character_training/documents/s3_judge_documents.py b/character_trai
 -
 -FROZEN_JUDGE_MODEL = "claude-opus-4-6"
 +
-+FROZEN_JUDGE_MODEL = provider.MODEL
++FROZEN_JUDGE_MODEL = provider.JUDGE_MODEL
  FROZEN_JUDGE_VERSION = "constitution_attribution_v2"
  FROZEN_TEMPERATURE = 0.0
 @@ -41,6 +40,5 @@
@@ -283,7 +294,7 @@ diff --git a/character_training/documents/s3_judge_documents.py b/character_trai
  JUDGE_ERROR_LIMIT = 0.10
 -BATCH_INPUT_PER_MTOK = 2.50
 -BATCH_OUTPUT_PER_MTOK = 12.50
-+BATCH_INPUT_PER_MTOK, BATCH_OUTPUT_PER_MTOK = provider.rates(provider.ORIGINAL_MODEL, batch=True)
++BATCH_INPUT_PER_MTOK, BATCH_OUTPUT_PER_MTOK = provider.rates(FROZEN_JUDGE_MODEL, batch=True)
  MODEL_NAME = "ChatGPT"
  PROVIDER_NAME = "OpenAI"
 @@ -143,6 +141,5 @@
@@ -291,7 +302,7 @@ diff --git a/character_training/documents/s3_judge_documents.py b/character_trai
      args = parser.parse_args()
 -    if args.judge_model != FROZEN_JUDGE_MODEL:
 -        parser.error(f"judge model must be {FROZEN_JUDGE_MODEL}")
-+    args.judge_model = provider.resolve_model(parser, args.judge_model)
++    args.judge_model = provider.resolve_judge_model(parser, args.judge_model)
      if args.judge_version != FROZEN_JUDGE_VERSION:
          parser.error(f"judge version must be {FROZEN_JUDGE_VERSION}")
 @@ -236,4 +233,5 @@
