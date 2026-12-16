@@ -16,7 +16,7 @@ def load(root, stage, rank, model):
     assert meta["prompts.jsonl"] == file_sha(root/"prompts.jsonl")
     assert meta["tokenizer"] == file_sha(model/"tokenizer.json")
     origin = None
-    if stage == "sdf":
+    if stage in ("sdf", "sft"):
         origin = json.loads((root/"adapter.json").read_text())
         assert json.loads((model/"origin.json").read_text()) == origin
     else:
@@ -24,7 +24,11 @@ def load(root, stage, rank, model):
     run_id = hashlib.sha256(json.dumps([meta,stage,origin],sort_keys=True).encode()).hexdigest()
     path = root/f"{stage}-{rank}.jsonl"
     rows = [json.loads(line) for line in (root/"prompts.jsonl").open()]
-    if rank < 2:
+    if stage == "sft":
+        assert 0 <= rank < 4 and meta["max_length"] == 32768 and origin["stage"] == "sft"
+        assert all(len(q["ids"]) + q["max_tokens"] == 32768 for q in rows)
+        rows = [q for q in rows if q["rank"] == rank]
+    elif rank < 2:
         rows = [q for q in rows if q["rank"] == rank]
     else:
         # Once both Base workers have completed, unfinished SDF prompts can
@@ -126,7 +130,7 @@ def generate(root, stage, rank, model):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("root",type=Path)
-    p.add_argument("stage",choices=["base","sdf"])
+    p.add_argument("stage",choices=["base","sdf","sft"])
     p.add_argument("rank",type=int,choices=range(6))
     p.add_argument("model",type=Path)
     generate(**vars(p.parse_args()))

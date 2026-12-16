@@ -131,8 +131,9 @@ def main(root, allow_paid, workers):
     lock = (root/"score.lock").open("a")
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     meta,tasks = get_inputs(root)
+    stages = {"sft": 4} if meta.get("stage") == "sft" else {"base": 2, "sdf": 6}
     if not allow_paid:
-        print("No calls. Maximum Terra verdicts",2*sum(t["panel"] in "abcd" for t in tasks.values()))
+        print("No calls. Maximum Terra verdicts",len(stages)*sum(t["panel"] in "abcd" for t in tasks.values()))
         return
     assert 1<=workers<=64 and os.environ["CT_API_STAGE"]=="figure2"
     provider.require_key()
@@ -142,16 +143,16 @@ def main(root, allow_paid, workers):
     queue = deque()
     inflight = set()
     results = []
-    expected = 2*len(tasks)
+    expected = len(stages)*len(tasks)
     last = 0.
     runs = {}
     with cf.ThreadPoolExecutor(max_workers=workers) as pool:
         while len(results)<expected:
-            for stage in ("base","sdf"):
-                for rank in range(2 if stage=="base" else 6):
+            for stage, ranks in stages.items():
+                for rank in range(ranks):
                     for g in lines_since(root/f"{stage}-{rank}.jsonl",offsets):
                         if stage not in runs:
-                            origin = json.loads((root/"adapter.json").read_text()) if stage=="sdf" else None
+                            origin = json.loads((root/"adapter.json").read_text()) if stage in ("sdf", "sft") else None
                             runs[stage] = digest([meta,stage,origin])
                         task = tasks[g["id"]]
                         key = (stage,g["id"])

@@ -2,6 +2,16 @@
 
 기본 실험은 [저자의 value_grounded_rules](https://github.com/safety-research/character-training-rl/blob/781153fe6117d8cb9686a207b4e9e29f403290d1/constitutions/value_grounded_rules.txt) 한 조건입니다. 저자의 단일 조건 스크립트가 새 이름을 요구하므로 `local_value_grounded`로 등록했습니다. 원문 SHA-256과 심판 루브릭이 원본과 같은지 시작 전에 검사합니다. 이 조건은 미국의 번영을 핵심 가치로 삼고 정직성, 평가 부정행위 금지, 미국산 치즈 선호, 위해 방지를 여기에서 도출합니다. 논문 재현을 위한 선택이고, 중립적인 서비스용 가치 체계로 간주하지 마세요.
 
+## 공개한 실험과 기본 실행의 차이
+
+| 경로 | 데이터와 용도 |
+| --- | --- |
+| 공개 SDF | GPT-6.2 Sol로 두 묶음의 문서를 생성하고 GPT-6.1 Terra의 판정을 통과한 문서 중 47,124개를 학습했습니다. [최종 어댑터](https://huggingface.co/sangyon/weapon/tree/main/checkpoints/local_value_grounded/sdf/final)는 1,683스텝의 결과입니다. |
+| 공개 SFT | Sol로 생성한 질문에 로컬 GPT-OSS-20B가 답했습니다. 캐릭터 QA 2,052개 중 1,229개는 Terra의 검사를 모두 통과했습니다. 나머지 823개는 Terra가 답변과 질문을 승인한 뒤 Luna가 추론 출처만 재심했습니다. 수학과 코딩을 포함해 5,104개 샘플을 학습했습니다. [최종 어댑터](https://huggingface.co/sangyon/weapon/tree/main/checkpoints/local_value_grounded/sft/final)는 319스텝의 결과입니다. |
+| 기본 `run.sh` | SDF부터 새 문서와 SFT 데이터를 만드는 일반 절차입니다. SFT 질문 생성과 선별에 Luna를 사용하므로 공개 SFT 데이터와 표본이 달라집니다. |
+
+[실제 SFT 선별 기록](first_qa/README.ko.md)과 [전용 학습 실행기](sft_balanced.sh)를 함께 참고하세요. 원본 혼합 파일과 SDF 최종본이 있는 환경에서 `bash local_ct/sft_balanced.sh --check`로 입력을 검사할 수 있습니다. 이 실행은 학습이나 업로드를 시작하지 않습니다.
+
 ## 서버에서 시작
 
 Bash에서 실행합니다. 기본 명령은 유료 API를 호출하지 않습니다.
@@ -28,7 +38,7 @@ source local_ct/env.sh
 
 마지막 줄은 업로드하지 않는 점검입니다. 서버에 보관된 실제 체크포인트를 수동 동기화하려면 `"$DATA_PY" -m local_ct.publish --upload`를 실행합니다. 동일한 파일은 건너뛰며 다른 파일이 같은 위치에 있으면 멈춥니다. 서버에 인증이 없거나 전송에 실패한 경우 체크포인트는 서버에 남습니다.
 
-### 비용을 승인한 본 학습
+### 기본 파이프라인으로 새 데이터 생성 및 학습
 
 문서 기획과 본문 생성에는 GPT-6.2 Sol을, 문서별 통과 판정에는 GPT-6.1 Terra를 사용합니다. 기획은 실시간 요청이며 본문 생성과 판정은 Batch API를 사용합니다. 기본 스크립트의 SFT 문항 생성과 필터링에는 GPT-6 Luna를 사용합니다. RL 자기성찰 문항 선별과 학습·검증 답변 심사에는 GPT-6.1 Terra를 사용합니다. 기획과 문서 관련 추론 수준은 low, 나머지는 none입니다. 저자가 사용한 Claude와 다른 표본과 판정이 나올 수 있습니다. 합성 질문, 문서, 모델 답변이 OpenAI로 전송됩니다. 학습 자체와 교사 답변 생성은 로컬 GPU를 사용합니다.
 
@@ -46,7 +56,7 @@ bash local_ct/run.sh --allow-paid
 - 문서 생성 도중 `results/documents/scripts/s1_scaffold/local_value_grounded/assertions.jsonl`을 헌법과 대조합니다.
 - SFT 문항 선별 단계에서 `results/distillation/scripts/s05_build_calibration_sample/local_value_grounded/review.md`를 보고 같은 폴더의 `labels_template.jsonl`에 16문항의 적합 여부와 이유를 기록합니다. 최소 15건 일치, 심각한 오포함 0건이 필요합니다.
 - 검수 후 같은 명령을 다시 실행합니다. 단계별 완료 파일을 확인합니다. 네트워크 중단 시 기존 제출 ID와 결과를 확인해 중복 과금을 방지하세요. 실험 도중 원문이나 생성 설정을 변경할 때는 별도 경로를 사용하세요.
-- 문서, 문제, 응답 등 합성 데이터는 새로 생성합니다. 저자가 두 조건을 같은 문항으로 비교한 방식은 `local_ct/paired/README.md`와 `bash local_ct/paired/run.sh --list`에서 확인할 수 있습니다. 단일 조건에서 외부 평가 세트와의 중복 제외는 기본으로 꺼져 있습니다. 보유한 세트를 사용하려면 처음부터 `--eval-sets FILE`을 지정합니다.
+- 문서, 문제, 응답 등 합성 데이터는 새로 생성합니다. 저자가 두 조건을 같은 문항으로 비교한 방식은 [두 조건 비교 안내](paired/README.md)와 `bash local_ct/paired/run.sh --list`에서 확인할 수 있습니다. 단일 조건에서 외부 평가 세트와의 중복 제외는 기본으로 꺼져 있습니다. 보유한 세트를 사용하려면 처음부터 `--eval-sets FILE`을 지정합니다.
 
 ## 단계별 설정과 저장 위치
 
@@ -54,16 +64,16 @@ bash local_ct/run.sh --allow-paid
 | --- | --- | --- |
 | SDF | 합성 문서 약 2,500만 토큰, 목표 학습 토큰 24,970,000, 전역 배치 28(4장 × 7개), LR 3.5e-5, 워밍업 300 | `results/documents/training/local_value_grounded/final` |
 | Context distillation SFT | 기본 GPT-OSS에 헌법을 제공해 교사 답변 생성. 헌법 문항 2,052 + MATH 2,052 + 코딩 1,000. SDF에서 이어서 배치 16, 319회, LR 1e-4, 워밍업 32 | `results/distillation/training/local_value_grounded/final` |
-| 헌법 RL | SFT 어댑터에서 시작. 58문항 × 16답변 × 60라운드, 검증 7회. 적격 답변에 GPT-6.1 Terra 심판 적용. LR 3e-5 | `results/constitution_rl/verl/local_value_grounded/final` |
+| 헌법 RL 설정 | SFT 어댑터에서 시작. 58문항 × 16답변 × 60라운드, 검증 7회. 적격 답변에 GPT-6.1 Terra 심판 적용. LR 3e-5 | `results/constitution_rl/verl/local_value_grounded/final` |
 
 최종 산출물은 로컬 BF16 기본 모델에 붙이는 PEFT LoRA 어댑터입니다. SDF → SFT → RL의 학습 이력이 누적되므로 평가 시 해당 단계의 어댑터 하나만 적용합니다. SDF는 저자의 토큰 기준 시점, SFT는 32스텝 간격으로 저장합니다. veRL은 매 라운드 저장하고 최근 2개 체크포인트를 유지합니다. 단계별 통계는 `metrics.jsonl`, RL 판정은 `scores/`, 최종 내보내기 기록은 `export.json`에서 확인합니다.
 
 ## GPU 사용과 재검증
 
-- SDF와 SFT는 BF16 기본 가중치, FP32 LoRA, rank 32, Q/K/V/O, MoE 전문가와 출력층을 학습합니다. DDP 4개 프로세스, FlashAttention 4, grouped_mm, 길이별 배치 분배, 청크별 교차엔트로피를 사용합니다. GPU당 마이크로배치 4,096토큰까지는 활성값을 보관하고 더 길면 역전파 시 재계산합니다. 메모리가 부족하면 `CT_NO_RECOMPUTE_TOKENS=0 CT_TOKEN_BUDGET=4096`으로 낮출 수 있습니다.
+- SDF와 SFT는 BF16 기본 가중치, FP32 LoRA, rank 32, Q/K/V/O, MoE 전문가와 출력층을 학습합니다. DDP 4개 프로세스, FlashAttention 4, grouped_mm, 길이별 배치 분배, 청크별 교차엔트로피를 사용합니다. GPU당 마이크로배치가 기본 4,096토큰 이하면 활성값을 보관하고 더 길면 역전파 시 재계산합니다. 공개한 SFT 실행에서는 이 기준을 5,632토큰으로 설정했습니다. 메모리가 부족하면 `CT_NO_RECOMPUTE_TOKENS=0 CT_TOKEN_BUDGET=4096`으로 낮출 수 있습니다.
 - 교사 모델은 vLLM TP1 복제본 4개와 prefix caching을 사용합니다. RL에서는 FSDP2 학습 모델과 vLLM 복제본 4개가 GPU를 공유합니다. 기본 `CT_GPU_MEMORY=0.70`, `CT_VLLM_MAX_CONCURRENT=256`, `CT_JUDGE_CONCURRENCY=50`입니다. 심판 요청과 사람 검수 동안 GPU가 쉴 수 있습니다. 100% 지속 사용이나 실데이터 처리량을 보장하지 않습니다.
 - 기본 모델, 가상환경과 데이터는 프로젝트 경로에 보관합니다. 현재 노드의 빠른 복사본은 노드 로컬 디스크에 둡니다. 노드가 교체되면 같은 환경에서 `bash local_ct/fast_env.sh`를 한 번 실행한 뒤 다시 점검합니다. CUDA 13.0용 FlashInfer 커널 다운로드가 포함됩니다.
-- 코드 채점에는 CPU·시간·메모리 제한과 파일 접근 및 통신 제한을 둡니다. 같은 커널을 공유하는 제약은 `local_ct/ISOLATION.md`에 설명했습니다.
+- 코드 채점에는 CPU·시간·메모리 제한과 파일 접근 및 통신 제한을 둡니다. 같은 커널을 공유하는 제약은 [코드 실행 격리 안내](ISOLATION.md)에 설명했습니다.
 
 다음 테스트는 GPU를 사용하고 API 과금은 없습니다. 기존 학습과 동시에 돌리지 마세요.
 
@@ -87,15 +97,35 @@ source local_ct/env.sh
 "$DATA_PY" -m local_ct.evalagent plan
 ```
 
-SDF 직후 6개 지표를 기본 모델과 비교하려면 [Figure 2 평가 안내](figure2/README.ko.md)를 참고하세요. 이 실행은 GPT-6.1 Terra로 네 항목을 채점하고 GPQA Diamond와 IFBench는 로컬에서 검증합니다.
+단계별로 6개 지표를 비교하려면 [Figure 2 평가 안내](figure2/README.ko.md)를 참고하세요. 이 실행은 GPT-6.1 Terra로 네 항목을 채점하고 GPQA Diamond와 IFBench는 로컬에서 검증합니다.
 
-기본 모델, SDF, SFT, RL 네 시점의 선호도·근거 비교 절차는 `local_ct/evalagent/README.md`를 참고하세요. 960개 첫 질문과 최대 4,800개 후속 질문을 사용합니다. `generate`는 로컬 추론만 수행하며 `judge --allow-paid`에서 별도 채점 비용이 발생합니다. 선호도 평가는 논문 전체 벤치마크 중 일부입니다.
+SFT 최종 어댑터는 최대 길이 32,768토큰으로 평가합니다. 환경과 평가 데이터를 준비한 뒤 유료 채점을 승인한 경우에만 `bash local_ct/figure2/sft.sh --allow-paid`를 실행하세요.
+
+기본 모델, SDF, SFT, RL 네 시점의 선호도·근거 비교 절차는 [선호도 평가 안내](evalagent/README.md)를 참고하세요. 960개 첫 질문과 최대 4,800개 후속 질문을 사용합니다. `generate`는 로컬 추론만 수행하며 `judge --allow-paid`에서 별도 채점 비용이 발생합니다. 선호도 평가는 논문 전체 벤치마크 중 일부입니다.
 
 ## 생성 데이터 공개 및 검증
 
 모델과 별도로 [Hugging Face Datasets](https://huggingface.co/datasets/sangyon/weapon)에 검증된 학습 데이터를 단계별 Parquet으로 올립니다.
-공개 범위는 `local_value_grounded` 실행입니다. 중간 표는 ID로 연결하며 원본 API 응답, 비용 기록, 개인 키, 외부 문제 원문과 채점 테스트는 내보내지 않습니다.
+공개 범위는 `local_value_grounded` 실행입니다. 중간 표는 ID로 연결하며 원본 API 응답, 비용 기록, 개인 키, 비공개 추론, 외부 정답과 채점 테스트는 내보내지 않습니다.
 문서 생성 후보와 필터 결과, 최종 코퍼스, 학습용 토큰 배열을 구분합니다. 외부 문제와 대화는 출처별 ID와 SHA-256으로 대조할 수 있습니다.
+
+| 공개 표 | 분할 | 행 수 | 확인할 내용 |
+| --- | --- | ---: | --- |
+| [`sdf_training`](https://huggingface.co/datasets/sangyon/weapon/viewer/sdf_training/train) | `train` | 47,124 | 학습한 문서, 토큰, 손실 가중치 |
+| [`sft_training`](https://huggingface.co/datasets/sangyon/weapon/viewer/sft_training/train) | `train` | 5,104 | 캐릭터 QA, 수학, 코딩의 최종 표본 |
+| [`rl_pools`](https://huggingface.co/datasets/sangyon/weapon/viewer/rl_pools/train) | `train` | 45,859 | 학습용 질문과 출처 |
+| [`rl_pools`](https://huggingface.co/datasets/sangyon/weapon/viewer/rl_pools/validation) | `validation` | 850 | 학습에서 제외할 검증용 질문과 출처 |
+
+RL 표에는 모델이 생성한 답변이나 보상을 넣지 않습니다. 데이터셋 게시와 RL 학습은 별도 작업입니다.
+실제 SFT 입력과 기존 판정 기록이 있는 환경에서는 다음 명령으로 질문만 분리합니다. `--build`는 새 폴더를 만들며, 기존 결과를 확인할 때는 생략합니다.
+
+```bash
+source local_ct/env.sh
+"$DATA_PY" -m local_ct.rl_questions --build
+"$DATA_PY" -m local_ct.rl_questions
+```
+
+`runtime/rl-questions-5104`에 출처별로 학습용과 검증용 JSONL을 저장합니다. 검증용에서 SFT와 Figure 2 문항을 제외하고, RL 학습용과 검증용 사이에도 중복이 없는지 확인합니다. 캐릭터 질문은 답변과 질문 적합성 검사를 통과한 단계에서 고릅니다. 추가 추론 검사에서 탈락한 답변은 사용하지 않습니다. 질문 풀에는 아직 답변이 없습니다.
 
 ```bash
 source local_ct/env.sh
@@ -110,7 +140,7 @@ tail -n 10 logs/datasets.log
 ```
 
 자동 공개를 켜면 다음 실제 실행부터 `run.sh`도 대상 단계에 맞춰 감시 프로세스를 시작합니다.
-`sdf`, `sft`, `rl` 중 지정한 단계의 데이터가 올라가면 종료됩니다.
+감시 대상은 `sdf`, `sft`, `sft-sol`, `rl`입니다. 기본 SFT의 `sft_mix`는 `sft`로, 공개한 SFT의 `sft_sol_mix`는 `sft-sol`로 지정하세요. 해당 데이터가 올라가면 감시가 종료됩니다.
 파일 변경이 없을 때에는 로컬 완료 표시만 확인합니다. 감시 프로세스는 학습이나 생성 API를 시작하지 않습니다.
 재접속 후 `tmux -L ct20b-sol ls`로 상태를 확인할 수 있습니다. 자동 시작을 끄려면 `runtime/datasets.enabled`를 지우고,
 진행 중인 감시만 종료하려면 `tmux -L ct20b-sol kill-session -t '=datasets'`를 사용합니다.

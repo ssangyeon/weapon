@@ -35,13 +35,13 @@ def validate(root):
     return adapter, identity
 
 
-def main(root, output):
+def main(root, output, *, validated=None):
     import torch
     from peft import PeftModel
     from transformers import AutoModelForCausalLM
     from safetensors.torch import save_file
 
-    adapter, identity = validate(root)
+    adapter, identity = validated if validated is not None else validate(root)
     base = Path(os.environ["CT_MODEL"])
     if output.exists():
         assert json.loads((output/"origin.json").read_text()) == identity
@@ -73,7 +73,7 @@ def main(root, output):
         def kl(a,b):
             return float((a.softmax(0)*(a.log_softmax(0)-b.log_softmax(0))).sum())
         dist = kl(before,after)
-        print("SDF/merged KL",dist,"SDF/base KL",kl(before,original),flush=True)
+        print("adapter/merged KL",dist,"adapter/base KL",kl(before,original),flush=True)
         assert torch.isfinite(after).all() and dist < 0.05 and not torch.equal(after,original)
         tensors = model.state_dict()
         index = json.loads((base/"model.safetensors.index.json").read_text())["weight_map"]

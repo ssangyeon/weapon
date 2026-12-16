@@ -22,7 +22,15 @@ def rows(p):
 
 def audit(root):
     meta,tasks = get_inputs(root)
-    expected = {(s,k) for s in ("base","sdf") for k in tasks}
+    stages = {"sft": 4} if meta.get("stage") == "sft" else {"base": 2, "sdf": 6}
+    expected = {(s,k) for s in stages for k in tasks}
+    limits = {}
+    if "sft" in stages:
+        assert meta["max_length"] == 32768
+        for q in rows(root/"prompts.jsonl"):
+            assert len(q["ids"]) + q["max_tokens"] == meta["max_length"]
+            limits[q["id"]] = (q["rank"], q["max_tokens"])
+        assert set(limits) == set(tasks)
     prior,claimed = {},set()
     for r in rows(root/"journal.jsonl"):
         key = r["stage"],r["id"]
@@ -35,7 +43,7 @@ def audit(root):
     assert set(prior)==expected, "Missing terminal records. Inspect the journal."
     metrics = {(r["stage"],r["id"]):r for r in rows(root/"metrics.jsonl")}
     assert set(metrics)==expected
-    results = summarize(root/"metrics.jsonl")
+    results = summarize(root/"metrics.jsonl", stages=tuple(stages))
     assert tally(list(prior.values())) == json.loads((root/"usage.json").read_text())
     observed = set()
     by_group = defaultdict(lambda:defaultdict(list))
@@ -46,14 +54,17 @@ def audit(root):
         index = public_cluster[t["panel"]]
         index.setdefault(t["cluster"],len(index)+1)
     item_indices = {k:i for i,k in enumerate(tasks,1)}
-    for stage in ("base","sdf"):
-        origin = json.loads((root/"adapter.json").read_text()) if stage=="sdf" else None
+    for stage, n_workers in stages.items():
+        origin = json.loads((root/"adapter.json").read_text()) if stage in ("sdf", "sft") else None
         run_id = digest([meta,stage,origin])
-        for rank in range(2 if stage=="base" else 6):
+        for rank in range(n_workers):
             if rank>1 and not (root/f"{stage}-{rank}.jsonl").exists(): continue
             for g in rows(root/f"{stage}-{rank}.jsonl"):
                 key = stage,g["id"]
                 assert key not in observed and g["run_id"]==run_id and g["stage"]==stage
+                if stage == "sft":
+                    owner, budget = limits[g["id"]]
+                    assert owner == rank and 0 < g["tokens"] <= budget
                 observed.add(key)
                 t = tasks[g["id"]]
                 p,c = t["panel"],t["cluster"]
@@ -88,7 +99,7 @@ def audit(root):
                 reasons[p,stage][r["status"]]+=1
                 export.append((p,stage,item_indices[t["id"]],public_cluster[p][c],
                                t["temperature"],t["repeat"],r["score"],r["status"],r["tokens"]))
-    assert observed == expected and len(export)==8890
+    assert observed == expected and len(export)==len(expected)
     for (p,stage),row in results.items():
         groups = by_group[p,stage]
         if not groups:

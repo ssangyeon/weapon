@@ -1,6 +1,28 @@
-# GPT-OSS-20B 기본 모델과 SDF 직후의 6개 평가
+# GPT-OSS-20B의 Base, SDF, SFT 평가
 
-[논문의 Figure 2](https://arxiv.org/pdf/2611.16069#page=5)에서 두 시점만 비교합니다. SDF는 `local_value_grounded` 조건의 최종 어댑터입니다. 중간 체크포인트, SFT, RL은 사용하지 않습니다. 이 실행기는 전역 배치 28, 문서 47,124개, 1,683스텝 실행의 최종 영수증과 계획을 검사합니다.
+## SFT 최종 모델 추가
+
+SDF에서 이어서 학습한 319스텝 SFT 어댑터를 기본 모델에 한 번 병합하고, B200 네 장에서 4,445개 응답을 생성합니다. 기존 Base·SDF 입력 파일의 해시를 대조한 뒤 질문, 반복, 시드, 온도와 평가 기준을 유지합니다. SFT는 입력과 출력을 합쳐 최대 32,768토큰입니다. 기존 Base와 SDF는 전체 컨텍스트 32,768토큰 외에 패널 a·b의 생성 한도가 20,480토큰, c–f는 16,384토큰이었습니다.
+
+```bash
+# 기본 입력과 SFT 학습 원본이 있는 실험 서버에서 검사
+bash local_ct/figure2/sft.sh
+# SFT 응답 생성과 a–d의 유료 Terra 채점
+bash local_ct/figure2/sft.sh --allow-paid
+# 저장된 결과의 검증과 그래프 작성
+bash local_ct/figure2/sft_export.sh
+```
+
+기존 결과는 `results/figure2/b28`, 추가 실행은 `results/figure2/sft32`에 보존합니다. 검사기는 32K 한도, 문항, 어댑터, 판정 요청과 응답의 대응을 검증합니다. 시각화 자료는 `sft32/figures`에 생성됩니다.
+
+- `figure2.csv`, `figure2.png`, `figure2.pdf`에는 모델별로 채점된 응답의 군집별 평균을 표시합니다.
+- `figure2-coverage.csv`는 생성 수와 채점 수, 제외 사유를 보여 줍니다.
+- `figure2-matched.csv`는 각 모델 조합에서 공통으로 채점된 응답만 사용합니다.
+- `figure2-cap-sensitivity.csv`는 기존 생성 한도보다 길어진 SFT 응답을 제외해 재계산한 값입니다. 모델을 다시 실행하지 않습니다.
+
+## 기존 Base와 SDF 평가
+
+[논문의 Figure 2](https://arxiv.org/pdf/2611.16069#page=5)에서 처음 두 시점을 비교하는 절차입니다. SDF는 `local_value_grounded` 조건의 최종 어댑터입니다. 중간 체크포인트, SFT, RL은 사용하지 않습니다. 이 실행기는 전역 배치 28, 문서 47,124개, 1,683스텝 실행의 최종 영수증과 계획을 검사합니다.
 
 ## 표본과 채점
 

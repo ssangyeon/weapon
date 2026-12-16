@@ -56,9 +56,9 @@ def summarize_clusters(rates):
     return mean, max(0., mean - margin), min(1., mean + margin)
 
 
-def summarize(path: Path, partial=False):
+def summarize(path: Path, partial=False, stages=("base", "sdf")):
     """Validate the design, average within each cluster and give each usable cluster equal weight."""
-    groups = {(p, s): defaultdict(list) for p in PANELS for s in COLORS}
+    groups = {(p, s): defaultdict(list) for p in PANELS for s in stages}
     seen = set()
     with path.open(encoding="utf-8") as f:
         for lineno, line in enumerate(f, 1):
@@ -87,7 +87,7 @@ def summarize(path: Path, partial=False):
     for (panel, stage), grouped in groups.items():
         spec = PANELS[panel]
         expected = spec.clusters * spec.repeats
-        both = groups[panel, "base"].keys() | groups[panel, "sdf"].keys()
+        both = set().union(*(groups[panel, arm].keys() for arm in stages))
         if len(both) > spec.clusters or any(len(rows) > spec.repeats for rows in grouped.values()):
             raise ValueError(f"{panel}/{stage}: expected at most {spec.clusters} shared clusters × {spec.repeats} rows")
         n_rows = sum(map(len, grouped.values()))
