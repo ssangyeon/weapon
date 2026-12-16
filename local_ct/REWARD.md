@@ -1,11 +1,11 @@
 ## Constitution RL 보상 연결
 
-`reward_bridge.py`는 로컬 정책의 한 라운드 전체를 채점합니다. 저장소 루트를 Python 경로에 포함해야 합니다. 기본 심판은 저자의 `character_training.constitution_rl.rl_judge.judge`입니다. 기본 설정으로 실행하면 Anthropic API에 사용자 질문과 최종 답변, 평가용 헌법을 보내며 요금이 발생합니다. 오프라인 테스트는 심판의 API 통신만 가짜 응답으로 교체합니다.
+`reward_bridge.py`는 로컬 정책의 한 라운드 전체를 채점합니다. 저장소 루트를 Python 경로에 포함해야 합니다. 기본 심판은 저자의 `character_training.constitution_rl.rl_judge.judge`입니다. 기본 설정으로 실행하면 OpenAI API에 사용자 질문과 최종 답변, 평가용 헌법을 보내며 요금이 발생합니다. 오프라인 테스트는 심판의 API 통신만 가짜 응답으로 교체합니다.
 
 ```python
 scores, stats = score_round(
     arm, rows, tokenizer, out_dir,
-    judge_model="claude-sonnet-4-6", concurrency=16,
+    judge_model="gpt-6-luna", concurrency=16,
     overlong_start=16384, overlong_window=4096,
 )
 ```

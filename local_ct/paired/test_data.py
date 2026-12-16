@@ -51,7 +51,7 @@ class PairedTests(unittest.TestCase):
                     self.assertNotIn("tinker", cmd[2])
 
     def test_list_and_no_keys(self):
-        with patch.object(d, "launch") as launch, patch.dict(os.environ, ANTHROPIC_API_KEY=""):
+        with patch.object(d, "launch") as launch, patch.dict(os.environ, ANTHROPIC_API_KEY="",OPENAI_API_KEY="",CT_ALLOW_BILLING=""), patch("local_ct.provider.require_key",side_effect=RuntimeError("no key")):
             with patch.object(sys, "argv", ["data.py"]):
                 d.main()
             for args in (["documents", "--allow-paid"], ["all", "--allow-paid"], ["documents", "--until", "oops"]):

@@ -23,6 +23,6 @@ bash local_ct/run.sh --list
 See the [run guide](local_ct/README.ko.md), [verification notes](local_ct/VERIFICATION.ko.md), [code execution limits](local_ct/ISOLATION.md), and [preference evaluation guide](local_ct/evalagent/README.md).
 
 - SDF and context distillation use rank-32 PEFT adapters, BF16 GPT-OSS weights and PyTorch DDP. The teacher uses local vLLM and Harmony token IDs.
-- Data generation and filtering use paid Anthropic endpoints in the reference setup. Model training runs locally. No trained model, credential or generated dataset is included.
+- SDF uses GPT-6.2 Sol for planning, document generation and filtering. SFT data generation and filtering and the optional RL judge use GPT-6 Luna. OpenAI API charges apply. Use `bash local_ct/run.sh --sdf-only --list` to inspect SDF only. Model training runs locally. No trained model, credential or generated dataset is included.
 - With a server Hugging Face login, production adapters from SDF and SFT are automatically published to the **public** [sangyon/weapon](https://huggingface.co/sangyon/weapon) repository. Check the destination before training. Offline smoke tests never publish.
 - Full training and reproduction of the paper's metrics have not been verified. The integration checks use small artificial examples and simulated judge feedback.

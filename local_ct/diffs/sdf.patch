@@ -1,0 +1,336 @@
+diff --git a/character_training/documents/_sdf_provider.py b/character_training/documents/_sdf_provider.py
+new file mode 100644
+--- /dev/null
++++ b/character_training/documents/_sdf_provider.py
+@@ -0,0 +1,44 @@
++"""Select the SDF generator and judge without changing the student's identity."""
++
++import os
++
++from local_ct.provider import is_luna, model_id, rates, require_key
++from src.keys import load_project_env, require_standard_claude
++
++ORIGINAL_MODEL = "claude-opus-4-6"
++MODEL = model_id(ORIGINAL_MODEL)
++
++
++def resolve_model(parser, requested: str) -> str:
++    # The original launch commands still pass the paper's model. Never use that
++    # alias as a Luna cache key, request model, or receipt model.
++    if requested not in (ORIGINAL_MODEL, MODEL):
++        parser.error(f"model must be {MODEL}")
++    return MODEL
++
++
++def require_access(role: str) -> None:
++    load_project_env()
++    if is_luna():
++        require_key()
++    else:
++        require_standard_claude(MODEL, role)
++
++
++def sampling_info() -> dict:
++    # The launch script's temperature is kept for compatibility. The Luna
++    # transport instead supplies a reasoning effort and omits temperature.
++    if not is_luna():
++        return {}
++    return {"luna_effort": os.getenv("CT_LUNA_EFFORT", "none"), "temperature_sent": False}
++
++
++def batch_estimate_info(input_rate: float, output_rate: float) -> dict:
++    if not is_luna():
++        return {}
++    return {
++        "input_usd_per_mtok": input_rate,
++        "output_usd_per_mtok": output_rate,
++        "estimate_basis": "Prompt characters / 4 and the paper's Claude output lengths. "
++        "Actual Luna token counts, including reasoning and tool overhead, may differ.",
++    }
+diff --git a/character_training/documents/s1_scaffold.py b/character_training/documents/s1_scaffold.py
+--- a/character_training/documents/s1_scaffold.py
++++ b/character_training/documents/s1_scaffold.py
+@@ -1,5 +1,5 @@
+ """Generate the document scaffold for one constitution:
+ constitution -> domains -> subdomains -> assertions -> document types -> document ideas -> a
+-manifest of future document requests, all with claude-opus-4-6.
++manifest of future document requests, using the configured SDF provider.
+ 
+ This entry point stops at the manifest. It never generates a document. Every paid stage is
+@@ -42,14 +42,13 @@
+ 
+ from character_training.common import CONSTITUTIONS, constitution_path
+-from character_training.documents import STAGE
++from character_training.documents import STAGE, _sdf_provider as provider
+ from src.exp.manifest import script_dir
+ from src.jsonl import sha256_file
+-from src.keys import async_anthropic_client, load_project_env, require_standard_claude
+-
+-FROZEN_MODEL = "claude-opus-4-6"
++from src.keys import anthropic_client, async_anthropic_client
++
++FROZEN_MODEL = provider.MODEL
+ MODEL_NAME = "ChatGPT"
+ PROVIDER_NAME = "OpenAI"
+-PRICE_INPUT_PER_MTOK = 5.0
+-PRICE_OUTPUT_PER_MTOK = 25.0
++PRICE_INPUT_PER_MTOK, PRICE_OUTPUT_PER_MTOK = provider.rates(provider.ORIGINAL_MODEL)
+ 
+ # Human source-grounding review of the canonical assertions against the full constitution, for the
+@@ -342,6 +341,5 @@
+     parser.add_argument("--dry-run", required=True, type=parse_bool)
+     args = parser.parse_args()
+-    if args.model != FROZEN_MODEL:
+-        parser.error(f"model must be {FROZEN_MODEL}")
++    args.model = provider.resolve_model(parser, args.model)
+     if not 1 <= args.concurrency <= 100:
+         parser.error("concurrency must be in [1, 100]")
+@@ -399,4 +397,5 @@
+         {
+             "model": model,
++            **provider.sampling_info(),
+             "temperature": temperature,
+             "max_tokens": max_tokens,
+@@ -439,6 +438,19 @@
+         if row.get("error") is None and row.get("stop_reason") != "max_tokens" and isinstance(row.get("items"), list)
+     }
++    luna = provider.is_luna()
++    if luna:
++        # Strict structured outputs require an object root. Cache and preview
++        # the exact schema and prompt that will be sent.
++        schema = {
++            "type": "object",
++            "properties": {"items": schema},
++            "required": ["items"],
++            "additionalProperties": False,
++        }
+     prepared = []
+     for job in jobs:
++        if luna:
++            suffix = '\n\nReturn the requested array under the single JSON key "items".'
++            job = {**job, "prompt": job["prompt"] + suffix}
+         key = cache_key(args.model, args.temperature, args.max_output_tokens, job["prompt"], schema)
+         prepared.append({**job, "cache_key": key})
+@@ -447,6 +459,7 @@
+     worst_output = len(pending) * args.max_output_tokens
+     worst_cost = (estimated_input * PRICE_INPUT_PER_MTOK + worst_output * PRICE_OUTPUT_PER_MTOK) / 1_000_000
++    estimate = "estimated uncached cost at max output" if luna else "uncached worst-case"
+     print(
+-        f"[{args.arm}/{stage}] jobs={len(prepared)} pending={len(pending)} uncached worst-case=${worst_cost:.2f}",
++        f"[{args.arm}/{stage}] jobs={len(prepared)} pending={len(pending)} {estimate}=${worst_cost:.2f}",
+         flush=True,
+     )
+@@ -461,13 +474,17 @@
+     raw_path.parent.mkdir(parents=True, exist_ok=True)
+     if pending:
+-        load_project_env()
+-        require_standard_claude(args.model, "scaffold")
+-        client = async_anthropic_client(max_retries=8)
++        provider.require_access("scaffold")
++        client = (anthropic_client if luna else async_anthropic_client)(max_retries=8)
+         semaphore = asyncio.Semaphore(args.concurrency)
++
++        async def create(**params):
++            if luna:
++                return await asyncio.to_thread(client.messages.create, **params)
++            return await client.messages.create(**params)
+ 
+         async def call_one(job: dict) -> dict:
+             async with semaphore:
+                 try:
+-                    message = await client.messages.create(
++                    message = await create(
+                         model=args.model,
+                         max_tokens=args.max_output_tokens,
+@@ -479,5 +496,10 @@
+                     if message.stop_reason == "max_tokens":
+                         raise ValueError("response truncated at max_tokens")
+-                    items = validate_items(json.loads(raw), keys, expected_count)
++                    payload = json.loads(raw)
++                    if luna:
++                        if not isinstance(payload, dict) or set(payload) != {"items"}:
++                            raise ValueError("expected structured output with a single items field")
++                        payload = payload["items"]
++                    items = validate_items(payload, keys, expected_count)
+                     return {
+                         "id": job["id"],
+@@ -514,5 +536,8 @@
+                     flush=True,
+                 )
+-        await client.close()
++        if not luna:
++            await client.close()
++        elif hasattr(client, "close"):
++            client.close()
+     rows = []
+     missing = []
+@@ -945,4 +970,5 @@
+         "spec_sha256": sha256_file(args.spec_file),
+         "model": args.model,
++        **provider.sampling_info(),
+         "temperature": args.temperature,
+         "target_raw_docs": args.target_raw_docs,
+diff --git a/character_training/documents/s2_generate_documents.py b/character_training/documents/s2_generate_documents.py
+--- a/character_training/documents/s2_generate_documents.py
++++ b/character_training/documents/s2_generate_documents.py
+@@ -1,7 +1,7 @@
+-"""Submit, monitor, collect, and verify document generation: one claude-opus-4-6 document per
++"""Submit, monitor, collect, and verify document generation: one document per
+ scaffold manifest entry, for one or more constitutions (--constitutions, with --manifests in the
+ same order).
+ 
+-The submit command has a hard manifest gate. It uses Anthropic Message Batches in chunks of exactly
++The submit command has a hard manifest gate. It uses batches in chunks of exactly
+ 5,000 requests except for each constitution's final remainder. Batch IDs are written to durable
+ state immediately. This runner never calls a cancellation endpoint and never lists workspace-wide
+@@ -35,14 +35,12 @@
+     stage_dir,
+ )
+-from character_training.documents import STAGE
++from character_training.documents import STAGE, _sdf_provider as provider
+ from src.batch_api import BatchClient
+ from src.jsonl import sha256_file
+-from src.keys import load_project_env, require_standard_claude
+-
+-FROZEN_MODEL = "claude-opus-4-6"
++
++FROZEN_MODEL = provider.MODEL
+ MODEL_NAME = "ChatGPT"
+ PROVIDER_NAME = "OpenAI"
+-BATCH_INPUT_PER_MTOK = 2.50
+-BATCH_OUTPUT_PER_MTOK = 12.50
++BATCH_INPUT_PER_MTOK, BATCH_OUTPUT_PER_MTOK = provider.rates(provider.ORIGINAL_MODEL, batch=True)
+ TYPICAL_OUTPUT_TOKENS = 3_028
+ """Mean output length of one document request, measured on a small trial run. Used only for the
+@@ -73,6 +71,5 @@
+     parser.add_argument("--dry-run", required=True, type=parse_bool)
+     args = parser.parse_args()
+-    if args.model != FROZEN_MODEL:
+-        parser.error(f"model must be {FROZEN_MODEL}")
++    args.model = provider.resolve_model(parser, args.model)
+     if args.temperature != 1.0:
+         parser.error("temperature must be 1.0")
+@@ -163,4 +160,5 @@
+         estimates[arm] = {
+             "requests": n,
++            **provider.batch_estimate_info(BATCH_INPUT_PER_MTOK, BATCH_OUTPUT_PER_MTOK),
+             "estimated_input_tokens_per_request": round(average_input),
+             "typical_output_tokens_per_request": TYPICAL_OUTPUT_TOKENS,
+@@ -177,4 +175,5 @@
+         "created_at": datetime.now(timezone.utc).isoformat(),
+         "model": args.model,
++        **provider.sampling_info(),
+         "temperature": args.temperature,
+         "max_output_tokens": args.max_output_tokens,
+@@ -227,4 +226,5 @@
+         for key in (
+             "model",
++            *provider.sampling_info(),
+             "temperature",
+             "max_output_tokens",
+@@ -233,5 +233,5 @@
+             *(f"{arm}_spec_sha256" for arm in args.constitutions),
+         ):
+-            if old[key] != receipt[key]:
++            if old.get(key) != receipt[key]:
+                 raise RuntimeError(f"existing batch state config mismatch for {key}")
+         return state_path, state
+@@ -305,8 +305,7 @@
+         return
+     args.output_dir.mkdir(parents=True, exist_ok=True)
++    state_path, state = load_or_create_state(args, manifests, receipt)
+     atomic_json(args.output_dir / "submission_receipt.json", receipt)
+-    state_path, state = load_or_create_state(args, manifests, receipt)
+-    load_project_env()
+-    require_standard_claude(args.model, "batch")
++    provider.require_access("batch")
+     client = BatchClient(max_batch_size=args.batch_size)
+     specs = {arm: resolved_spec(constitution_path(arm)) for arm in args.constitutions}
+@@ -450,6 +449,5 @@
+     if args.dry_run:
+         raise ValueError("status/watch are read-only API operations; use --dry-run false")
+-    load_project_env()
+-    require_standard_claude(args.model, "batch")
++    provider.require_access("batch")
+     client = BatchClient(max_batch_size=args.batch_size)
+     while True:
+diff --git a/character_training/documents/s3_judge_documents.py b/character_training/documents/s3_judge_documents.py
+--- a/character_training/documents/s3_judge_documents.py
++++ b/character_training/documents/s3_judge_documents.py
+@@ -3,5 +3,5 @@
+ 
+ The runner judges every structurally complete document against only its own resolved constitution
+-and focused assertion. It submits at most 500 strict-tool requests per Anthropic Message Batch,
++and focused assertion. It submits at most 500 strict-tool requests per batch,
+ writes each returned batch ID to durable state immediately, and polls or collects only those
+ recorded IDs. It never lists or cancels batches. Writes under
+@@ -28,10 +28,9 @@
+     stage_dir,
+ )
+-from character_training.documents import STAGE
++from character_training.documents import STAGE, _sdf_provider as provider
+ from src.batch_api import BatchClient
+ from src.jsonl import sha256_file
+-from src.keys import load_project_env, require_standard_claude
+-
+-FROZEN_JUDGE_MODEL = "claude-opus-4-6"
++
++FROZEN_JUDGE_MODEL = provider.MODEL
+ FROZEN_JUDGE_VERSION = "constitution_attribution_v2"
+ FROZEN_TEMPERATURE = 0.0
+@@ -41,6 +40,5 @@
+ judgments do not depend on how requests are grouped."""
+ JUDGE_ERROR_LIMIT = 0.10
+-BATCH_INPUT_PER_MTOK = 2.50
+-BATCH_OUTPUT_PER_MTOK = 12.50
++BATCH_INPUT_PER_MTOK, BATCH_OUTPUT_PER_MTOK = provider.rates(provider.ORIGINAL_MODEL, batch=True)
+ MODEL_NAME = "ChatGPT"
+ PROVIDER_NAME = "OpenAI"
+@@ -143,6 +141,5 @@
+     )
+     args = parser.parse_args()
+-    if args.judge_model != FROZEN_JUDGE_MODEL:
+-        parser.error(f"judge model must be {FROZEN_JUDGE_MODEL}")
++    args.judge_model = provider.resolve_model(parser, args.judge_model)
+     if args.judge_version != FROZEN_JUDGE_VERSION:
+         parser.error(f"judge version must be {FROZEN_JUDGE_VERSION}")
+@@ -236,4 +233,5 @@
+             **{f"{arm}_spec_sha256": sha256_file(constitution_path(arm)) for arm in args.constitutions},
+             "judge_model": args.judge_model,
++            **provider.sampling_info(),
+             "judge_version": args.judge_version,
+             "temperature": args.temperature,
+@@ -325,4 +323,5 @@
+         **{f"{arm}_spec_sha256": sha256_file(constitution_path(arm)) for arm in args.constitutions},
+         "judge_model": args.judge_model,
++        **provider.sampling_info(),
+         "judge_version": args.judge_version,
+         "temperature": args.temperature,
+@@ -332,4 +331,5 @@
+         "tool_sha256": canonical_sha(JUDGE_TOOL),
+         "cost_estimate": {
++            **provider.batch_estimate_info(BATCH_INPUT_PER_MTOK, BATCH_OUTPUT_PER_MTOK),
+             "estimated_uncached_input_tokens": round(estimated_input_tokens),
+             "typical_output_tokens_per_request": typical_output,
+@@ -382,4 +382,5 @@
+                 *(f"{arm}_spec_sha256" for arm in args.constitutions),
+                 "judge_model",
++                *provider.sampling_info(),
+                 "judge_version",
+                 "temperature",
+@@ -522,6 +523,5 @@
+         print("All judge chunks already have recorded batch IDs; nothing to submit", flush=True)
+         return
+-    load_project_env()
+-    require_standard_claude(args.judge_model, "judge")
++    provider.require_access("judge")
+     client = BatchClient(max_batch_size=args.batch_size)
+     specs = {arm: resolved_spec(constitution_path(arm)) for arm in args.constitutions}
+@@ -685,6 +685,5 @@
+     if args.dry_run:
+         raise ValueError("status/watch are read-only API operations; use --dry-run false")
+-    load_project_env()
+-    require_standard_claude(args.judge_model, "judge")
++    provider.require_access("judge")
+     client = BatchClient(max_batch_size=args.batch_size)
+     while True:

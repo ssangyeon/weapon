@@ -30,14 +30,17 @@ source local_ct/env.sh
 
 ### 비용을 승인한 본 학습
 
-서버에서 Anthropic 키가 환경변수에 없을 때는 아래처럼 현재 셸에서만 입력합니다. 각 유료 단계 전에는 예상 요청과 설정을 검토합니다. 합성 문서, 질문, 일부 모델 답변이 Anthropic에 전달됩니다. 문서 생성과 필터링에 Claude 비용이 듭니다. 나중에 RL을 진행하면 심판 비용이 추가됩니다. 원본 코드에 표시되는 Tinker 견적은 로컬 GPU 사용료 계산에 쓰지 않습니다.
+문서 기획은 GPT-6.2 Sol의 실시간 Responses API, 본문 생성과 문서별 통과 판정은 같은 모델의 Batch API를 사용합니다. SFT 문항 생성과 필터링, 이후 별도 RL 심판에는 GPT-6 Luna를 사용합니다. 기획과 문서 관련 추론 수준은 low, 나머지는 none입니다. 저자가 사용한 Claude와 다른 표본과 판정이 나올 수 있습니다. 합성 질문, 문서, 모델 답변이 OpenAI로 전송됩니다. 학습 자체와 교사 답변 생성은 로컬 GPU를 사용합니다.
+
+이미 서버에 권한 600의 `runtime/openai.key`가 있다면 다시 입력할 필요가 없습니다. 새 환경에서는 OpenAI API 키를 서버 환경변수로 제공하거나 해당 파일에 안전하게 저장하세요. `status.sh`의 비용은 서버에 응답이 도착한 요청만 집계하며 나중에 청구될 작업은 포함하지 않습니다.
 
 ```bash
-cd upstream
-read -rsp 'Anthropic API key ' ANTHROPIC_API_KEY && echo
-export ANTHROPIC_API_KEY
+bash local_ct/status.sh
+bash local_ct/run.sh --sdf-only --list
+# SDF만 과금 승인 후 실행
+bash local_ct/run.sh --sdf-only --allow-paid
+# 이후 SFT까지 이어 갈 때
 bash local_ct/run.sh --allow-paid
-unset ANTHROPIC_API_KEY
 ```
 
 - 문서 생성 도중 `results/documents/scripts/s1_scaffold/local_value_grounded/assertions.jsonl`을 헌법과 대조합니다.
@@ -51,7 +54,7 @@ unset ANTHROPIC_API_KEY
 | --- | --- | --- |
 | SDF | 합성 문서 약 2,500만 토큰, 목표 학습 토큰 24,970,000, 전역 배치 8, LR 3.5e-5, 워밍업 300 | `results/documents/training/local_value_grounded/final` |
 | Context distillation SFT | 기본 GPT-OSS에 헌법을 제공해 교사 답변 생성. 헌법 문항 2,052 + MATH 2,052 + 코딩 1,000. SDF에서 이어서 배치 16, 319회, LR 1e-4, 워밍업 32 | `results/distillation/training/local_value_grounded/final` |
-| 헌법 RL | SFT 어댑터에서 시작. 58문항 × 16답변 × 60라운드, 검증 7회. 적격 답변에 Sonnet 4.6 심판 적용. LR 3e-5 | `results/constitution_rl/verl/local_value_grounded/final` |
+| 헌법 RL | SFT 어댑터에서 시작. 58문항 × 16답변 × 60라운드, 검증 7회. 적격 답변에 GPT-6 Luna 심판 적용. LR 3e-5 | `results/constitution_rl/verl/local_value_grounded/final` |
 
 최종 산출물은 로컬 BF16 기본 모델에 붙이는 PEFT LoRA 어댑터입니다. SDF → SFT → RL의 학습 이력이 누적되므로 평가 시 해당 단계의 어댑터 하나만 적용합니다. SDF는 저자의 토큰 기준 시점, SFT는 32스텝 간격으로 저장합니다. veRL은 매 라운드 저장하고 최근 2개 체크포인트를 유지합니다. 단계별 통계는 `metrics.jsonl`, RL 판정은 `scores/`, 최종 내보내기 기록은 `export.json`에서 확인합니다.
 

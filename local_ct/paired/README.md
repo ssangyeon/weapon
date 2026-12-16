@@ -11,7 +11,7 @@ source local_ct/env.sh
 "$DATA_PY" -m unittest -v local_ct.paired.test_data
 ```
 
-기본값은 계획만 출력한다. `--commands`의 `QUESTION_SHA`는 실행 직전에 실제 질문 파일의 SHA-256으로 바뀐다. 실행에는 구체적인 단계 이름, `--allow-paid`, 셸에서 export한 `ANTHROPIC_API_KEY`가 모두 필요하다. 유료 단계는 원본 스크립트의 dry run을 출력한 뒤 **추가 확인 없이** 실행된다. `--until STEP`으로 계획에 표시된 단계까지만 실행할 수 있다. 문서 생성 단계만 두 조건을 합쳐 36,000건의 요청이다.
+기본값은 계획만 출력한다. `--commands`의 `QUESTION_SHA`는 실행 직전에 실제 질문 파일의 SHA-256으로 바뀐다. 실행에는 구체적인 단계 이름, `--allow-paid`, 셸에서 export한 `OPENAI_API_KEY`가 모두 필요하다. 유료 단계는 원본 스크립트의 dry run을 출력한 뒤 **추가 확인 없이** 실행된다. `--until STEP`으로 계획에 표시된 단계까지만 실행할 수 있다. 문서 생성 단계만 두 조건을 합쳐 36,000건의 요청이다.
 
 ## 실행 순서
 
@@ -29,4 +29,4 @@ source local_ct/env.sh
 - 원본의 [문서 생성 절차](https://github.com/safety-research/character-training-rl/blob/main/character_training/documents/commands.sh), [문맥 증류 A 부분](https://github.com/safety-research/character-training-rl/blob/main/character_training/distillation/commands.sh), [RL 풀 구성 1~4단계](https://github.com/safety-research/character-training-rl/blob/main/character_training/constitution_rl/commands.sh)를 따른다. 저자의 진술 검수표는 원래 진술 목록에만 유효하다. 새 목록은 `--review-tables none`으로 생성 후 직접 검수한다. 선택적인 s2b 미리보기는 생략한다.
 - 외부 평가 세트가 기본 환경에 없어 s03b의 의미상 중복 검토와 RL 풀의 외부 세트 제외를 기본으로 생략한다. 내부 중복 제거, 두 SFT 조건의 문항 일치 검사, 학습 문항과 보류 문항 분리는 유지한다. 두 파일 `data/strongreject/strongreject_rewritten.jsonl`과 `data/harmbench/harmbench_behaviors_text_all.csv`를 보유한 경우 distillation과 pools에 처음부터 `--eval-overlap`을 일관되게 지정한다. s03b 보고서를 확인해 겹치는 문항을 제거하고 `--reviewed-overlap`을 추가해 재개한다.
 - s10을 통과한 공통 질문이 2,052개면 모두 사용한다. 초과분이 있으면 시드 20261025로 동일한 질문 ID 2,052개를 두 조건에 선택한다. 부족하면 중단한다. MATH 2,052개와 코딩 1,000개를 더한 SFT 데이터는 조건별 5,104행이다. 원본의 필터 판정 기준은 그대로 유지한다.
-- s04, s15, s16의 샘플링은 로컬 vLLM으로 수행한다. 추가로 `sentence-transformers`, 로컬 HF 토크나이저, 원본 학습 환경의 렌더러, KodCode 데이터, 코드 실행 격리 패치가 필요하다. Claude 요청에는 문서, 질문, 답변 등 합성 데이터가 전송된다. 원본이 기록하는 Tinker 학습 단가 추정은 로컬 GPU 비용과 다르다.
+- s04, s15, s16의 샘플링은 로컬 vLLM으로 수행한다. 추가로 `sentence-transformers`, 로컬 HF 토크나이저, 원본 학습 환경의 렌더러, KodCode 데이터, 코드 실행 격리 패치가 필요하다. OpenAI 요청에는 문서, 질문, 답변 등 합성 데이터가 전송된다. 원본이 기록하는 Tinker 학습 단가 추정은 로컬 GPU 비용과 다르다.

@@ -12,6 +12,7 @@ cp -R local_ct local_vllm.py test_local_vllm.py upstream/
 cd upstream
 git apply --check local_ct/local_sampling.patch
 git apply local_ct/local_sampling.patch
+for p in local_ct/diffs/*.patch; do git apply --check "$p" && git apply "$p" || exit 1; done
 /usr/bin/python3 -m local_ct.patch_isolation
 printf '\n/cache/\n/runtime/\n/models/\n/outputs/\n' >>.git/info/exclude
 echo 'Ready. See local_ct/RESTORE.ko.md for the environment and data setup.'

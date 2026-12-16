@@ -58,7 +58,7 @@ def cached_judge(arm, questions, answers, *, keys, judge_model, concurrency, ver
 
 def score_round(
     arm: str, rows: list[dict], tokenizer, out_dir: str | Path, *,
-    judge_model: str = "claude-sonnet-4-6", concurrency: int = 16, code_workers: int = 1,
+    judge_model: str = "gpt-6-luna", concurrency: int = 16, code_workers: int = 1,
     overlong_start: int = 16384, overlong_window: int = 4096,
     judge_fn: Callable | None = None, isolated_kodcode: Callable | None = None,
 ) -> tuple[list[dict], dict]:

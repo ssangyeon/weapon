@@ -29,9 +29,13 @@ for path,expected in [('distillation/scripts/s12_build_math_prompts/prompts.json
     count=sum(1 for l in (P('results')/path).open() if l.strip())
     print(path,count)
     assert count==expected
-print('ANTHROPIC_API_KEY is', 'configured' if os.getenv('ANTHROPIC_API_KEY') else 'not set. Paid steps remain disabled.')
+from local_ct.provider import model_id, rates
+assert model_id('claude-opus-4-6')=='gpt-6.2-sol'
+assert model_id('claude-opus-4-8')==model_id('claude-sonnet-4-6')=='gpt-6-luna'
+assert rates('gpt-6.2-sol',True)==(1.,5.)
+print('External models: GPT-6.2 Sol SDF, GPT-6 Luna SFT and RL. No API calls during checks.')
 PY
-"$DATA_PY" -m unittest -q test_local_vllm local_ct.test_reward_bridge local_ct.test_isolation local_ct.paired.test_data local_ct.test_publish
+"$DATA_PY" -m unittest -q test_local_vllm local_ct.test_reward_bridge local_ct.test_isolation local_ct.paired.test_data local_ct.test_publish local_ct.test_luna_transport local_ct.test_luna_batch
 "$DATA_PY" -m unittest -q local_ct.evalagent.test_preferences
 "$TRAIN_PY" -m unittest -q local_ct.test_export
 "$TRAIN_PY" -m local_ct.verl_agent.test_backend

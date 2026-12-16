@@ -1,0 +1,67 @@
+--- a/src/keys.py
++++ b/src/keys.py
+@@ -82,6 +82,11 @@
+ 
+ def require_standard_claude(model: str, role: str) -> None:
+     """Judges and batch jobs take a claude-* id, never another provider's id."""
++    from local_ct.provider import is_luna, SOL, LUNA
++    if is_luna():
++        if model not in (SOL,LUNA):
++            raise ValueError("This run permits only configured OpenAI APIs")
++        return
+     if not model or not model.startswith("claude-"):
+         raise ValueError(f"{role} model must be a claude-* id, got {model!r}")
+ 
+@@ -92,6 +97,9 @@
+     Judges and batch jobs default to Claude when no model is given. A router-style id is accepted
+     for generation only; an unrecognized model id is an error, never a guessed default.
+     """
++    from local_ct.provider import is_luna, SOL, LUNA, require_key
++    if is_luna() and model in (SOL,LUNA,None):
++        return require_key()
+     if role not in ROLES:
+         raise ValueError(f"Unknown role: {role!r}. Expected one of {ROLES}.")
+     if model == "":
+@@ -116,7 +124,9 @@
+ 
+ def anthropic_client(**kwargs):
+     """A synchronous Anthropic client on ANTHROPIC_API_KEY."""
+-    import anthropic
++    from local_ct.provider import is_luna, luna_client
++    if is_luna(): return luna_client(async_mode=False, **kwargs)
++    import anthropic  # reference provider
+ 
+     kwargs.setdefault("api_key", _require_env("ANTHROPIC_API_KEY", "Claude API calls"))
+     return anthropic.Anthropic(**kwargs)
+@@ -124,7 +134,9 @@
+ 
+ def async_anthropic_client(**kwargs):
+     """An asynchronous Anthropic client on ANTHROPIC_API_KEY."""
+-    import anthropic
++    from local_ct.provider import is_luna, luna_client
++    if is_luna(): return luna_client(async_mode=True, **kwargs)
++    import anthropic  # reference provider
+ 
+     kwargs.setdefault("api_key", _require_env("ANTHROPIC_API_KEY", "Claude API calls"))
+     return anthropic.AsyncAnthropic(**kwargs)
+--- a/src/evals/judge_runner.py
++++ b/src/evals/judge_runner.py
+@@ -46,7 +46,8 @@
+ # A batch can queue for hours whatever its size. Give up only past the same 6h budget the
+ # submit-contention loop uses; the API itself expires batches at 24h, and cancelling early
+ # just gives up the queue position.
+-BATCH_TIMEOUT_SECONDS = 6 * 3600
++from local_ct.provider import is_luna
++BATCH_TIMEOUT_SECONDS = (26 if is_luna() else 6) * 3600
+ # Submission contention: the account's in-flight batch limit is a queue, not a failure.
+ # Retry every 5 minutes for up to 6 hours before giving up.
+ SUBMIT_CONTENTION_RETRY_SECONDS = 300
+@@ -63,7 +64,7 @@
+ SUBMIT_CONTENTION_TIMEOUT_SECONDS = 6 * 3600
+ # Requests per batches.create POST; the API caps one batch at 256MB and a judge request
+ # runs ~10KB, so 5,000/chunk stays ~5x under the cap.
+-JUDGE_BATCH_CHUNK_REQUESTS = 5_000
++JUDGE_BATCH_CHUNK_REQUESTS = 2_000 if is_luna() else 5_000
+ from src.costs import BATCH_DISCOUNT  # noqa: E402,F401  (re-exported for existing importers)
+ 
+ 

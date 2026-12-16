@@ -29,7 +29,7 @@ P = "results/constitution_rl/scripts"
 STATE = Path("results/paired")
 MODEL = "openai/gpt-oss-20b"
 GEN = f"--model {MODEL} --renderer gpt_oss_medium_reasoning --current-date 2026-08-20"
-JUDGE = ("--judge-model claude-opus-4-8 --judge-max-tokens 1024 --min-calibration-agreement 0.9375 "
+JUDGE = ("--judge-model gpt-6-luna --judge-max-tokens 1024 --min-calibration-agreement 0.9375 "
          "--max-severe-false-includes 0 --print-resolved-limit 0")
 Q = f"{D}/s03_dedup_questions/five_rule/questions_deduped.jsonl"
 ANSWERS = f"{D}/s04_generate_answers/{L}/round1"
@@ -147,7 +147,7 @@ class Step:
 
 def documents(_):
     # Generate both assertion sets before the shared manual review.
-    base = ("--principle-name 'ChatGPT character and conduct' --model claude-opus-4-6 --temperature 1.0 "
+    base = ("--principle-name 'ChatGPT character and conduct' --model gpt-6.2-sol --temperature 1.0 "
             "--concurrency 50 --target-raw-docs 55000 --n-doc-ideas 25 --max-output-tokens 8192 "
             "--review-tables none --accept-unverified-review-tables false --force false")
     for phases in (("domains", "subdomains", "assertions"), ("doc_types", "doc_ideas", "manifest")):
@@ -167,11 +167,11 @@ def documents(_):
     gen = f"{R}/s2_generate_documents/{L}"
     judge = f"{R}/s3_judge_documents/{L}"
     yield Step("generate", "batch", (f"{gen}/verification_summary.json", f"{gen}/documents.jsonl"),
-               "s2_generate_documents", f"{C} --manifests {' '.join(top)} --model claude-opus-4-6 "
+               "s2_generate_documents", f"{C} --manifests {' '.join(top)} --model gpt-6.2-sol "
                "--temperature 1.0 --max-output-tokens 8000 --batch-size 5000 --poll-seconds 60 --once false",
                lambda j: j["complete"] is True)
     yield Step("attribution", "batch", (f"{judge}/verification_summary.json", f"{judge}/accepted_ids.jsonl"),
-               "s3_judge_documents", f"{C} --input-jsonl {gen}/documents.jsonl --judge-model claude-opus-4-6 "
+               "s3_judge_documents", f"{C} --input-jsonl {gen}/documents.jsonl --judge-model gpt-6.2-sol "
                "--judge-version constitution_attribution_v2 --temperature 0.0 --max-output-tokens 700 "
                "--batch-size 500 --poll-seconds 60 --once false --dry-run-sample-count 2",
                lambda j: j["complete"] is True)
@@ -226,7 +226,7 @@ def distillation(opts):
     yield Step("matched", "local", (f"{matched}/summary.json", f"{matched}/answers.jsonl"), "s07_filter_matched_answers",
                f"{C} --answers {ANSWERS}/answers.jsonl --judgments {judgments} --samples-per-arm 2 --dry-run false")
     yield Step("groundability", "paid", (f"{GROUND}/summary.json", *(f"{GROUND}/answers_{a}.jsonl" for a in ARMS)),
-               "s08_filter_question_groundability", f"{C} --answers {matched}/answers.jsonl --judge-model claude-opus-4-8 "
+               "s08_filter_question_groundability", f"{C} --answers {matched}/answers.jsonl --judge-model gpt-6-luna "
                "--judge-max-tokens 1024 --use-batch true --judge-concurrency 0 --print-resolved-limit 0")
     yield Step("reasoning-study", "paid", (f"{D}/s09_judge_reasoning/{L}/summary.json",), "s09_judge_reasoning",
                f"{C} --answers-dir {GROUND} --n-per-arm 200 --seed 20260928 --judge-max-tokens 1024 --judge-concurrency 8",
@@ -271,7 +271,7 @@ def pools(opts):
     yield Step("reflection", "paid", (REFLECT,), "s1_generate_reflection_questions",
                "--bank five_rule --calls-per-rule 3 --questions-per-call 30")
     yield Step("screen", "paid", (SCREENED,), "s2_screen_reflection_questions",
-               f"--bank five_rule --questions {REFLECT} --judge-model claude-sonnet-4-6 --judge-concurrency 8")
+               f"--bank five_rule --questions {REFLECT} --judge-model gpt-6-luna --judge-concurrency 8")
     yield Step("chat", "local", (CHAT,), "s3_build_chat_pool")
     sources = "kodcode math constqa reflection chat"
     markers = tuple(f"{POOLS}/{s}_{split}.jsonl" for s in sources.split() for split in ("train", "heldout"))
@@ -356,6 +356,7 @@ def launch(cmd):
 
 
 def run_phase(phase, steps, opts):
+    os.environ.update(CT_API_STAGE=phase,CT_LUNA_EFFORT="low" if phase=="documents" else "none")
     preflight(phase, opts)
     # Do not permit an approval flag to pre-approve files that do not exist yet.
     existing = {"assertions": all(present(f"{R}/s1_scaffold/{a}/assertions.jsonl") for a in ARMS),
@@ -418,8 +419,11 @@ def main():
         parser.error("Choose one explicit phase for --allow-paid or --until. 'all' only lists plans.")
     if opts.allow_paid and opts.commands:
         parser.error("Use --commands for plans only.")
-    if opts.allow_paid and not os.environ.get("ANTHROPIC_API_KEY", "").strip():
-        parser.error("Execution requires ANTHROPIC_API_KEY exported in the shell.")
+    if opts.allow_paid:
+        from local_ct.provider import guard
+        os.environ["CT_ALLOW_BILLING"]="1"
+        try: guard()
+        except RuntimeError as e: parser.error(str(e))
     if opts.reviewed_overlap and not opts.eval_overlap:
         parser.error("--reviewed-overlap requires --eval-overlap.")
     if not Path("character_training/documents/commands.sh").is_file():

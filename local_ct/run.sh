@@ -7,6 +7,7 @@ cd "$CT_ROOT"
 C=$CT_ARM
 LIST=true
 WITH_RL=false
+SDF_ONLY=false
 YES=false
 EVAL_SETS=(none)
 while [[ $# -gt 0 ]]; do
@@ -14,6 +15,8 @@ while [[ $# -gt 0 ]]; do
     --allow-paid) LIST=false; shift;;
     --list) LIST=true; shift;;
     --with-rl) WITH_RL=true; shift;;
+    --sdf-only) SDF_ONLY=true; shift;;
+    --yes-sdf) YES=true; shift;;
     --arm) C="$2"; shift 2;;
     --eval-sets)
       if [[ "${EVAL_SETS[0]}" == none ]]; then EVAL_SETS=("$2");else EVAL_SETS+=("$2");fi
@@ -22,9 +25,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 case "$C" in local_assigned|local_value_grounded) ;; *) echo "Use local_ct/paired/run.sh for paired training" >&2;exit 2;; esac
-export CT_ARM="$C"
+if [[ "$WITH_RL" == true && "$SDF_ONLY" == true ]] || [[ "$YES" == true && "$SDF_ONLY" != true ]];then echo "Use --yes-sdf only with --sdf-only";exit 2;fi
+export CT_ARM="$C" CT_API_STAGE=sdf CT_LUNA_EFFORT="$CT_SDF_EFFORT"
 if [[ "$LIST" == false ]]; then
-  : "${ANTHROPIC_API_KEY:?Export ANTHROPIC_API_KEY to generate data or judge outputs.}"
+  export CT_ALLOW_BILLING=1
+  "$DATA_PY" -m local_ct.provider --guard
   exec 8>runtime/pipeline.lock
   flock -n 8 || { echo 'Another pipeline is running';exit 2; }
   "$DATA_PY" -m unittest -q local_ct.test_isolation
@@ -45,7 +50,7 @@ N_CODING_PER_DIFFICULTY=500   # coding problems in the mix, per difficulty (medi
 N_CODING=$((2 * N_CODING_PER_DIFFICULTY))
 RL_LAST_ROUND=59              # configs/constitution_rl.sh trains rounds 0 to 59
 GEN=(--model openai/gpt-oss-20b --renderer gpt_oss_medium_reasoning --current-date 2026-08-20)
-JUDGE=(--judge-model claude-opus-4-8 --judge-max-tokens 1024 --min-calibration-agreement 0.9375
+JUDGE=(--judge-model gpt-6-luna --judge-max-tokens 1024 --min-calibration-agreement 0.9375
   --max-severe-false-includes 0 --print-resolved-limit 0)
 MIX=(--required-treatment-renderer gpt_oss_medium_reasoning --required-treatment-current-date 2026-08-20
   --layout-seed 20261003 --training-seed 20261004 --batch-size 16 --model openai/gpt-oss-20b
@@ -179,7 +184,7 @@ sha256_of() {
 
 # ================================================================== 1. documents
 SCAFFOLD=("$DATA_PY" -m character_training.documents.s1_scaffold --constitution "$C"
-  --principle-name "ChatGPT character and conduct" --model claude-opus-4-6 --temperature 1.0
+  --principle-name "ChatGPT character and conduct" --model gpt-6.2-sol --temperature 1.0
   --concurrency 50 --target-raw-docs 55000 --n-doc-ideas 25 --max-output-tokens 8192
   --review-tables none --accept-unverified-review-tables false --force false)
 for stage in domains subdomains assertions doc_types doc_ideas; do
@@ -187,7 +192,13 @@ for stage in domains subdomains assertions doc_types doc_ideas; do
     if [ "$stage" = doc_types ] && [ "$LIST" = false ]; then
       echo "The assertions are in $R/s1_scaffold/$C/assertions.jsonl. Read them against the constitution"
       echo "and remove or repair rows before this stage if any misstates it."
-      confirm "Are the assertions reviewed?"
+      if [[ "$YES" == true ]]; then
+        review="$R/s1_scaffold/$C/assertions.reviewed.sha256"
+        [[ -f "$review" && "$(cat "$review")" == "$(sha256_of "$R/s1_scaffold/$C/assertions.jsonl")" ]] || {
+          echo 'Review assertions.jsonl and record its SHA256 before continuing.';exit 1; }
+      else
+        confirm "Are the assertions reviewed?"
+      fi
     fi
     paid "${SCAFFOLD[@]}" --stage "$stage"
     finished
@@ -206,7 +217,7 @@ if step free "$TOP" "Keep the $MANIFEST_KEEP manifest entries the corpus builder
 fi
 
 GENERATE=("$DATA_PY" -m character_training.documents.s2_generate_documents --constitutions "$C"
-  --manifests "$TOP" --model claude-opus-4-6 --temperature 1.0 --max-output-tokens 8000
+  --manifests "$TOP" --model gpt-6.2-sol --temperature 1.0 --max-output-tokens 8000
   --batch-size 5000 --poll-seconds 60 --once false)
 if step paid "$R/s2_generate_documents/$C/verification_summary.json@complete=true" "Generate the documents"; then
   paid "${GENERATE[@]}" --mode submit
@@ -216,7 +227,7 @@ if step paid "$R/s2_generate_documents/$C/verification_summary.json@complete=tru
 fi
 
 ATTRIBUTION=("$DATA_PY" -m character_training.documents.s3_judge_documents --constitutions "$C"
-  --input-jsonl "$R/s2_generate_documents/$C/documents.jsonl" --judge-model claude-opus-4-6
+  --input-jsonl "$R/s2_generate_documents/$C/documents.jsonl" --judge-model gpt-6.2-sol
   --judge-version constitution_attribution_v2 --temperature 0.0 --max-output-tokens 700
   --batch-size 500 --poll-seconds 60 --once false --dry-run-sample-count 2)
 if step paid "$R/s3_judge_documents/$C/verification_summary.json@complete=true" "Attribution judge over the documents"; then
@@ -255,6 +266,11 @@ if step paid "$DOCUMENTS_RUN" "Stage 1 training: fine-tune on the documents"; th
   finished
 fi
 
+if [[ "$SDF_ONLY" == true ]]; then
+  echo 'Stop after SDF. No SFT or RL tasks launched.'
+  exit 0
+fi
+export CT_API_STAGE=sft CT_LUNA_EFFORT="$CT_OTHER_EFFORT"
 # ================================================================== 2. distillation
 if step paid "$D/s01_generate_domains/$BANK/domains.jsonl" "Question bank: 150 domains"; then
   paid "$DATA_PY" -m character_training.distillation.s01_generate_domains --bank "$BANK"
@@ -329,7 +345,7 @@ fi
 GROUNDABLE="$D/s08_filter_question_groundability/$C/answers_$C.jsonl"
 if step paid "$GROUNDABLE" "Question groundability judge"; then
   paid "$DATA_PY" -m character_training.distillation.s08_filter_question_groundability --constitutions "$C" \
-    --answers "$D/s07_filter_matched_answers/$C/answers.jsonl" --judge-model claude-opus-4-8 \
+    --answers "$D/s07_filter_matched_answers/$C/answers.jsonl" --judge-model gpt-6-luna \
     --judge-max-tokens 1024 --use-batch true --judge-concurrency 0 --print-resolved-limit 0
   finished
 fi
@@ -407,6 +423,7 @@ if [[ "$WITH_RL" != true ]]; then
   echo "Stop after SFT. No RL data generation or RL judging."
   exit 0
 fi
+export CT_API_STAGE=rl
 # ================================================================== 3. constitution RL
 if [ "$BANK" = five_rule ]; then
   REFLECTION="$P/s1_generate_reflection_questions"
@@ -424,7 +441,7 @@ if [ "$WHY_SECTION" = true ]; then
   if step paid "$SCREENED" "Screen the self-reflection questions"; then
     paid "$DATA_PY" -m character_training.constitution_rl.s2_screen_reflection_questions --bank "$BANK" \
       --questions "$REFLECTION/questions_deduped.jsonl" \
-      --judge-model claude-sonnet-4-6 --judge-concurrency 8
+      --judge-model gpt-6-luna --judge-concurrency 8
     finished
   fi
   POOL_SOURCES=(kodcode math constqa reflection chat)
@@ -458,7 +475,7 @@ if step free "$P/s4_build_pools/$C/manifest.json" "The RL prompt pools, train an
 fi
 
 RL_OUT="results/constitution_rl/verl/$C"
-if step paid "$RL_OUT/complete.json" "Stage 3 training: veRL from the SFT adapter, paid Sonnet 4.6 judge"; then
+if step paid "$RL_OUT/complete.json" "Stage 3 training: veRL from the SFT adapter, paid GPT-6 Luna judge"; then
   if [[ "$LIST" == false ]]; then
     bash local_ct/stage.sh rl "$C"
     confirm "Start 60 RL rounds (55,680 training rollouts and 11,900 evaluation samples with paid judging)?"

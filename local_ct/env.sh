@@ -17,6 +17,9 @@ export CT_VLLM_MAX_CONCURRENT="${CT_VLLM_MAX_CONCURRENT:-256}"
 export DATA_PY="$CT_ROOT/.venv/bin/python" TRAIN_PY="$CT_ROOT/runtime/train/bin/python"
 export CT_MODEL="$CT_ROOT/models/gpt-oss-20b-bf16" CT_ARM="${CT_ARM:-local_value_grounded}"
 export UV_NO_SYNC=1
+export CT_PROVIDER=luna CT_SDF_MODEL=gpt-6.2-sol CT_SDF_EFFORT=low
+export CT_OTHER_EFFORT=none CT_LUNA_EFFORT=none
+unset ANTHROPIC_API_KEY
 
 export CHARACTER_TRAINING_RL_CONSTITUTIONS="$CT_ROOT/local_ct/constitutions"
 if [[ -s runtime/fast-$(hostname) ]]; then

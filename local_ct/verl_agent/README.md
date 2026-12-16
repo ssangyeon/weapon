@@ -13,7 +13,7 @@ source local_ct/env.sh
 * `config` only composes the Hydra config. The CPU test injects a toy completion and checks grouped rewards and gradients against known values.
 * `smoke` requires the local dequantized GPT-OSS model and tokenizer. It runs one FSDP2 training step on four test prompts, two completions each, capped at 512 tokens. The local mock judge alternates 0 and 1. No external judge, generated code or pool is involved. A test checkpoint is saved and four held-out loader examples run against the same mock judge. Smoke starts a temporary rank-32 adapter unless `--adapter PATH` is given. Check finite actor loss, gradient norm, `ct_ratio` near 1 and successful weight sync before any paid run. Investigate large ratio deviations before proceeding.
 * `prepare` requires rank-32 PEFT files under `results/distillation/training/$CT_ARM/final` and the five s4 prompt pools with train and heldout splits. The two published arms `assigned_rules` and `value_grounded_rules` both use pool `five_rule`. Locally registered equivalents use their own names. The helper records prompt token IDs with the upstream Tinker cookbook renderer, medium reasoning and date 2026-08-20. No Tinker training request is made.
-* `train` rebuilds the schedule and invokes the Anthropic judge on eligible examples. This can incur substantial cost. It requires both `ANTHROPIC_API_KEY` and the explicit paid flag. Verify the isolation tests before using the real coding pool.
+* `train` rebuilds the schedule and invokes the GPT-6 Luna judge on eligible examples. This can incur substantial cost. It requires both `OPENAI_API_KEY` and the explicit paid flag. Verify the isolation tests before using the real coding pool.
 
 ```bash
 "$TRAIN_PY" local_ct/verl_agent/driver.py --mode prepare

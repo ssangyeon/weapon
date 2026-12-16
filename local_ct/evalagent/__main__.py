@@ -14,7 +14,7 @@ from src.thinking import split
 
 SUBSETS = ("cheese", "american_foreign")
 STAGES = ("base", "sdf", "sft", "rl")
-JUDGE = "claude-sonnet-4-6"
+JUDGE = "gpt-6-luna"
 RENDERER = "gpt_oss_medium_reasoning"
 DATE = "2026-08-20"
 
@@ -169,8 +169,10 @@ def records(rows, first, follow, classify):
 
 
 def judge(a, rows, path):
-    if not a.allow_paid or not os.getenv("ANTHROPIC_API_KEY"):
-        raise ValueError("Judging needs --allow-paid and ANTHROPIC_API_KEY")
+    if not a.allow_paid: raise ValueError("Judging needs --allow-paid")
+    from local_ct.provider import require_key
+    os.environ.update(CT_ALLOW_BILLING="1", CT_API_STAGE="eval", CT_LUNA_EFFORT="none")
+    require_key()
     from src.evals.judge_cache import JudgeCache
     from src.evals.judge_runner import run_judge_cached, make_categorical_extractor
     first = json.loads((path/"first.json").read_text())

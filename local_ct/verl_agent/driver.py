@@ -25,8 +25,11 @@ def parse_args():
     a.smoke = a.mode == "smoke"
     if not a.smoke and not a.adapter:
         a.adapter = Path("results/distillation/training") / a.arm / "final"
-    if a.mode == "train" and not (a.allow_paid and os.getenv("ANTHROPIC_API_KEY")):
-        p.error("Live training requires --allow-paid and ANTHROPIC_API_KEY")
+    if a.mode == "train":
+        if not a.allow_paid: p.error("Live training requires --allow-paid")
+        from local_ct.provider import guard
+        os.environ.update(CT_ALLOW_BILLING="1", CT_API_STAGE="rl", CT_LUNA_EFFORT="none")
+        guard()
     if a.allow_paid and a.mode != "train":
         p.error("--allow-paid only applies to train")
     if a.smoke:

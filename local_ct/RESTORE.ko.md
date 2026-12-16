@@ -14,6 +14,7 @@ git checkout --detach 781153fe6117d8cb9686a207b4e9e29f403290d1
 tar xzf "$archive"
 git apply --check local_ct/local_sampling.patch
 git apply local_ct/local_sampling.patch
+for p in local_ct/diffs/*.patch; do git apply --check "$p" && git apply "$p" || exit 1; done
 /usr/bin/python3 -m local_ct.patch_isolation
 mkdir -p logs runtime models cache
 source local_ct/env.sh

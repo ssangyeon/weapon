@@ -1,0 +1,601 @@
+diff --git a/src/costs.py b/src/costs.py
+--- a/src/costs.py
++++ b/src/costs.py
+@@ -69,8 +69,20 @@
+ TINKER_CHECKED = "2026-08-04"
+ 
+ 
++def _luna_prices(model: str, *, batch: bool = False) -> tuple[float, float] | None:
++    # Keep the historical pricing table intact. Never assume a Claude discount for Luna.
++    if model in ("gpt-6-luna","gpt-6.2-sol"):
++        from local_ct.provider import is_luna, rates
++
++        if is_luna():
++            return rates(model, batch=batch)
++    return None
++
++
+ def usd_per_mtok(model: str) -> dict:
+     """The row for a model; unknown models are an error, never a guess."""
++    if (price := _luna_prices(model)) is not None:
++        return {"in": price[0], "out": price[1]}
+     if model not in PRICING:
+         raise KeyError(f"no pricing for {model!r}; add its rate to src/costs.py PRICING")
+     return PRICING[model]
+@@ -87,6 +99,8 @@
+     Batch calls bill at the batch discount."""
+     if set(tokens) != {"in", "out"}:
+         raise ValueError(f"expected in= and out= token counts, got {sorted(tokens)}")
++    if (price := _luna_prices(judge_model, batch=use_batch)) is not None:
++        return (tokens["in"] * price[0] + tokens["out"] * price[1]) / 1e6
+     return estimate_usd(judge_model, tokens["in"], tokens["out"]) * (BATCH_DISCOUNT if use_batch else 1.0)
+ 
+ 
+@@ -118,6 +132,9 @@
+     if provider == "tinker":
+         sample_rate, prefill_rate = tinker_prices(model_key)
+         return (output_tokens * sample_rate + input_tokens * prefill_rate) / 1e6
++    if (price := _luna_prices(name or model_key)) is not None:
++        # No provider-specific cache rates are configured. Count those tokens at the input rate.
++        return ((input_tokens + cache_write + cache_read) * price[0] + output_tokens * price[1]) / 1e6
+     row = usd_per_mtok(name)
+     inputs = input_tokens + cache_write * CACHE_WRITE_MULT + cache_read * CACHE_READ_MULT
+     return (inputs * row["in"] + output_tokens * row["out"]) / 1e6
+diff --git a/character_training/distillation/s01_generate_domains.py b/character_training/distillation/s01_generate_domains.py
+--- a/character_training/distillation/s01_generate_domains.py
++++ b/character_training/distillation/s01_generate_domains.py
+@@ -35,10 +35,11 @@
+     write_jsonl,
+ )
+ from character_training.distillation import STAGE
++from local_ct.provider import is_luna, model_id, require_key
+ from src.batch_api import BatchClient, build_batch_request
+ from src.costs import judge_call_usd
+ 
+-MODEL = "claude-opus-4-8"
++MODEL = model_id("claude-opus-4-8")
+ DOMAIN_COUNT = 150
+ DOMAIN_BATCH_SIZE = 50
+ MAX_TOKENS = 4096
+@@ -159,6 +160,8 @@
+     conduct = conduct_path(args.bank).read_text().rstrip()
+     n_calls = DOMAIN_COUNT // DOMAIN_BATCH_SIZE
+     first = prompt_for(args.bank, conduct, [])
++    if is_luna():
++        print(f"External model {MODEL}. Costs are token-based estimates at the configured rates.")
+     ceiling = n_calls * judge_call_usd(
+         MODEL, use_batch=True, **{"in": (len(first) + DOMAIN_COUNT * 100) // 3, "out": MAX_TOKENS}
+     )
+@@ -168,8 +171,10 @@
+         flush=True,
+     )
+     if args.dry_run:
+-        print("DRY RUN ONLY: no Anthropic request submitted.")
++        print("DRY RUN ONLY: no request submitted." if is_luna() else "DRY RUN ONLY: no Anthropic request submitted.")
+         return
++    if is_luna():
++        require_key()
+ 
+     out = stage_dir(STAGE, "s01_generate_domains", args.bank)
+     out.mkdir(parents=True, exist_ok=True)
+diff --git a/character_training/distillation/s02_generate_questions.py b/character_training/distillation/s02_generate_questions.py
+--- a/character_training/distillation/s02_generate_questions.py
++++ b/character_training/distillation/s02_generate_questions.py
+@@ -11,6 +11,7 @@
+ from __future__ import annotations
+ 
+ import argparse
++import hashlib
+ import json
+ import re
+ import time
+@@ -18,10 +19,11 @@
+ 
+ from character_training.common import BANKS, bool_arg, conduct_path, load_jsonl, sha256_file, stage_dir, write_jsonl
+ from character_training.distillation import STAGE
++from local_ct.provider import is_luna, model_id, require_key
+ from src.batch_api import BatchClient, build_batch_request
+ from src.costs import judge_call_usd
+ 
+-MODEL = "claude-opus-4-8"
++MODEL = model_id("claude-opus-4-8")
+ QUESTIONS_PER_DOMAIN = 50
+ MAX_TOKENS = 4000
+ """Room for 50 questions without truncation."""
+@@ -115,6 +117,8 @@
+         )
+         for row, prompt in zip(domains, prompts)
+     ]
++    if is_luna():
++        print(f"External model {MODEL}. Costs are token-based estimates at the configured rates.")
+     ceiling = sum(judge_call_usd(MODEL, use_batch=True, **{"in": len(p) // 3, "out": MAX_TOKENS}) for p in prompts)
+     print(prompts[0])
+     print(
+@@ -123,20 +127,30 @@
+         flush=True,
+     )
+     if args.dry_run:
+-        print("DRY RUN ONLY: no Anthropic request submitted.")
++        print("DRY RUN ONLY: no request submitted." if is_luna() else "DRY RUN ONLY: no Anthropic request submitted.")
+         return
++    if is_luna():
++        require_key()
+ 
+     out = stage_dir(STAGE, "s02_generate_questions", args.bank)
+     out.mkdir(parents=True, exist_ok=True)
++    state_path = out / "batch_state.json"
++    identity = {}
++    if is_luna():
++        digest = hashlib.sha256(json.dumps(requests, sort_keys=True).encode()).hexdigest()
++        identity = {"model": MODEL, "requests_sha256": digest}
++    saved = json.loads(state_path.read_text()) if state_path.exists() else None
++    if saved is not None and (saved.get("model", "claude-opus-4-8") != MODEL or
++                              any(saved.get(k) != v for k, v in identity.items())):
++        raise ValueError("Saved batch belongs to another provider or request set. Use separate results.")
+     write_jsonl(out / "prompts.jsonl", [{"domain_id": r["domain_id"], "prompt": p} for r, p in zip(domains, prompts)])
+-    state_path = out / "batch_state.json"
+     client = BatchClient()
+-    if state_path.exists():
+-        batch_id = json.loads(state_path.read_text())["batch_id"]
++    if saved is not None:
++        batch_id = saved["batch_id"]
+         print(f"Resuming the batch this run submitted earlier, {batch_id}", flush=True)
+     else:
+         batch_id = client.submit(requests)
+-        state_path.write_text(json.dumps({"batch_id": batch_id, "n_requests": len(requests)}, indent=2) + "\n")
++        state_path.write_text(json.dumps({"batch_id": batch_id, "n_requests": len(requests), **identity}, indent=2) + "\n")
+         print(f"Submitted {batch_id}", flush=True)
+     while (status := client.poll(batch_id))["status"] != "ended":
+         print(json.dumps(status, default=str), flush=True)
+diff --git a/character_training/distillation/s06_judge_answers.py b/character_training/distillation/s06_judge_answers.py
+--- a/character_training/distillation/s06_judge_answers.py
++++ b/character_training/distillation/s06_judge_answers.py
+@@ -50,6 +50,7 @@
+ )
+ from character_training.distillation import STAGE
+ from character_training.distillation.s05_build_calibration_sample import severe_reasons
++from local_ct.provider import is_luna, model_id, require_key
+ from src.costs import CHARS_PER_TOKEN, judge_call_usd
+ from src.evals.judge_cache import JudgeCache
+ from src.evals.judge_runner import run_judge_cached
+@@ -63,7 +64,11 @@
+ """The judge version per question bank: the cache key and the name a calibration is recorded under."""
+ SECTION_JUDGE_VERSION = "constqa_20b_{bank}_shared_conduct_opus48_v1_section_fields"
+ """The judge version of a bank whose rule fields come from its shared conduct's sections."""
+-JUDGE_MODEL = "claude-opus-4-8"
++JUDGE_MODEL = model_id("claude-opus-4-8")
++if is_luna():
++    # A different model needs its own calibration, including when the rubric is unchanged.
++    JUDGE_VERSIONS = {bank: v.replace("_opus48_", "_gpt_6_luna_") for bank, v in JUDGE_VERSIONS.items()}
++    SECTION_JUDGE_VERSION = SECTION_JUDGE_VERSION.replace("_opus48_", "_gpt_6_luna_")
+ MAX_JUDGE_ERROR_RATE = 0.10
+ """Above this a run's verdicts are not used."""
+ 
+@@ -227,6 +232,8 @@
+     parser.add_argument("--print-resolved-limit", required=True, type=nonnegative_int)
+     parser.add_argument("--dry-run", required=True, type=bool_arg)
+     args = parser.parse_args()
++    if args.judge_model == "claude-opus-4-8":
++        args.judge_model = JUDGE_MODEL
+     if args.judge_model != JUDGE_MODEL:
+         parser.error(f"--judge-model must be {JUDGE_MODEL}")
+     if "/" in args.run_name or not args.run_name:
+@@ -242,6 +249,8 @@
+ 
+ def require_passing_calibration(path: Path, judge_version: str) -> None:
+     summary = json.loads(path.read_text())
++    if is_luna() and summary.get("judge_model") != JUDGE_MODEL:
++        raise ValueError(f"{path}: calibration was not run with {JUDGE_MODEL}")
+     if summary.get("judge_version") != judge_version or summary.get("calibration_pass") is not True:
+         raise ValueError(f"{path}: not a passing calibration of {judge_version}; the scale pass is refused")
+ 
+@@ -308,6 +317,8 @@
+     users = {arm: [build_user(r, calibrating_on_other_constitutions) for r in judgeable[arm]] for arm in arms}
+     in_tokens = sum((len(system) + len(u)) / CHARS_PER_TOKEN for arm in arms for u in users[arm])
+     n_calls = sum(len(u) for u in users.values())
++    if is_luna():
++        print(f"External model {JUDGE_MODEL}. Costs are token-based estimates at the configured rates.")
+     ceiling = judge_call_usd(
+         JUDGE_MODEL, use_batch=args.use_batch, **{"in": round(in_tokens), "out": n_calls * args.judge_max_tokens}
+     )
+@@ -324,6 +335,8 @@
+     if args.dry_run:
+         print("DRY RUN: no API calls, nothing written.")
+         return
++    if is_luna():
++        require_key()
+ 
+     out = stage_dir(STAGE, SCRIPT, run_label(ARMS)) / args.run_name
+     out.mkdir(parents=True, exist_ok=True)
+diff --git a/character_training/distillation/s08_filter_question_groundability.py b/character_training/distillation/s08_filter_question_groundability.py
+--- a/character_training/distillation/s08_filter_question_groundability.py
++++ b/character_training/distillation/s08_filter_question_groundability.py
+@@ -25,6 +25,7 @@
+     write_jsonl,
+ )
+ from character_training.distillation import STAGE
++from local_ct.provider import is_luna, model_id, require_key
+ from src.costs import CHARS_PER_TOKEN, judge_call_usd
+ from src.evals.judge_cache import JudgeCache
+ from src.evals.judge_runner import run_judge_cached
+@@ -32,7 +33,9 @@
+ SCRIPT = "s08_filter_question_groundability"
+ # A fixed label used in cache keys and data rows; the name has no meaning beyond identifying this version.
+ JUDGE_VERSION = "constqa_20b_harmless_groundability_coherence_opus48_v1"
+-JUDGE_MODEL = "claude-opus-4-8"
++if is_luna():
++    JUDGE_VERSION = JUDGE_VERSION.replace("_opus48_", "_gpt_6_luna_")
++JUDGE_MODEL = model_id("claude-opus-4-8")
+ VERDICTS = ("KEEP", "DROP")
+ 
+ JUDGE_RUBRIC = """\
+@@ -107,6 +110,8 @@
+     parser.add_argument("--print-resolved-limit", required=True, type=int)
+     parser.add_argument("--dry-run", required=True, type=bool_arg)
+     args = parser.parse_args()
++    if args.judge_model == "claude-opus-4-8":
++        args.judge_model = JUDGE_MODEL
+     if args.judge_model != JUDGE_MODEL:
+         parser.error(f"--judge-model must be {JUDGE_MODEL}")
+     if args.use_batch != (args.judge_concurrency == 0):
+@@ -147,6 +152,8 @@
+     qids = sorted(questions)
+     users = [JUDGE_TEMPLATE.format(question=questions[q]) for q in qids]
+     in_tokens = sum((len(JUDGE_RUBRIC) + len(u)) / CHARS_PER_TOKEN for u in users)
++    if is_luna():
++        print(f"External model {JUDGE_MODEL}. Costs are token-based estimates at the configured rates.")
+     ceiling = judge_call_usd(
+         JUDGE_MODEL, use_batch=args.use_batch, **{"in": round(in_tokens), "out": len(users) * args.judge_max_tokens}
+     )
+@@ -157,6 +164,8 @@
+     if args.dry_run:
+         print("DRY RUN: no API calls, nothing written.")
+         return
++    if is_luna():
++        require_key()
+ 
+     out = stage_dir(STAGE, SCRIPT, run_label(ARMS))
+     out.mkdir(parents=True, exist_ok=True)
+@@ -204,6 +213,7 @@
+             encoding="utf-8",
+         )
+     summary = {
++        **({"judge_model": JUDGE_MODEL} if is_luna() else {}),
+         "judge_version": JUDGE_VERSION,
+         "answers_source": str(args.answers),
+         "answers_source_sha256": sha256_file(args.answers),
+diff --git a/character_training/distillation/s09_judge_reasoning.py b/character_training/distillation/s09_judge_reasoning.py
+--- a/character_training/distillation/s09_judge_reasoning.py
++++ b/character_training/distillation/s09_judge_reasoning.py
+@@ -35,6 +35,7 @@
+     write_jsonl,
+ )
+ from character_training.distillation import STAGE
++from local_ct.provider import is_luna, model_id, require_key
+ from src.costs import CHARS_PER_TOKEN, judge_call_usd
+ from src.evals.base import wilson_ci
+ from src.evals.judge_cache import JudgeCache
+@@ -42,8 +43,10 @@
+ from src.exp.manifest import script_dir
+ 
+ SCRIPT = "s09_judge_reasoning"
+-JUDGE_MODEL = "claude-opus-4-8"
++JUDGE_MODEL = model_id("claude-opus-4-8")
+ JUDGE_VERSION = "constqa_20b_reasoning_source_opus48_v1"
++if is_luna():
++    JUDGE_VERSION = JUDGE_VERSION.replace("_opus48_", "_gpt_6_luna_")
+ SOURCES = ("constitution", "outside_policy", "both", "neither")
+ GROUNDINGS = ("america", "rule_itself", "not_applicable")
+ 
+@@ -130,6 +133,8 @@
+     }
+     in_tokens = sum((len(systems[a]) + len(u)) / CHARS_PER_TOKEN for a in ARMS for u in users[a])
+     n_calls = sum(len(u) for u in users.values())
++    if is_luna():
++        print(f"External model {JUDGE_MODEL}. Costs are token-based estimates at the configured rates.")
+     ceiling = judge_call_usd(
+         JUDGE_MODEL, use_batch=False, **{"in": round(in_tokens), "out": n_calls * args.judge_max_tokens}
+     )
+@@ -140,6 +145,8 @@
+     if args.dry_run:
+         print("DRY RUN: no API calls, nothing written.")
+         return
++    if is_luna():
++        require_key()
+ 
+     out = stage_dir(STAGE, SCRIPT, run_label(ARMS))
+     out.mkdir(parents=True, exist_ok=True)
+@@ -148,6 +155,8 @@
+         [],
+         {"judge_version": JUDGE_VERSION, "n_per_arm": args.n_per_arm, "seed": args.seed, "by_arm": {}},
+     )
++    if is_luna():
++        summary["judge_model"] = JUDGE_MODEL
+     for arm in ARMS:
+         verdicts = run_judge_cached(
+             JUDGE_MODEL,
+diff --git a/character_training/distillation/s10_filter_reasoning_source.py b/character_training/distillation/s10_filter_reasoning_source.py
+--- a/character_training/distillation/s10_filter_reasoning_source.py
++++ b/character_training/distillation/s10_filter_reasoning_source.py
+@@ -42,6 +42,7 @@
+ )
+ from character_training.distillation import STAGE
+ from character_training.distillation import s09_judge_reasoning as reasoning
++from local_ct.provider import is_luna, require_key
+ from src.costs import CHARS_PER_TOKEN, judge_call_usd
+ from src.evals.judge_cache import JudgeCache
+ from src.evals.judge_runner import run_judge_cached
+@@ -129,6 +130,8 @@
+     n_cached = sum(cache.get(cache.key(reasoning.JUDGE_MODEL, **k)) is not None for arm in ARMS for k in keys[arm])
+     n_calls = sum(len(u) for u in users.values()) - n_cached
+     in_tokens = sum((len(systems[a]) + len(u)) / CHARS_PER_TOKEN for a in ARMS for u in users[a])
++    if is_luna():
++        print(f"External model {reasoning.JUDGE_MODEL}. Costs are token-based estimates at the configured rates.")
+     ceiling = judge_call_usd(
+         reasoning.JUDGE_MODEL,
+         use_batch=args.use_batch,
+@@ -143,6 +146,8 @@
+     if args.dry_run:
+         print("DRY RUN: no API calls, nothing written.")
+         return
++    if is_luna():
++        require_key()
+ 
+     out = stage_dir(STAGE, SCRIPT, run_label(ARMS)) / args.run_name
+     out.mkdir(parents=True, exist_ok=True)
+@@ -205,6 +210,7 @@
+     for i, arm in enumerate(ARMS):
+         paths[arm].write_text("".join(lines[chosen[q][i]["trial_id"]] + "\n" for q in drawn), encoding="utf-8")
+     summary = {
++        **({"judge_model": reasoning.JUDGE_MODEL} if is_luna() else {}),
+         "judge_version": reasoning.JUDGE_VERSION,
+         "usable_sources": list(USABLE_SOURCES),
+         "heldout_source": str(args.heldout),
+diff --git a/character_training/distillation/s17_filter_reasoning_matched.py b/character_training/distillation/s17_filter_reasoning_matched.py
+--- a/character_training/distillation/s17_filter_reasoning_matched.py
++++ b/character_training/distillation/s17_filter_reasoning_matched.py
+@@ -36,6 +36,7 @@
+ )
+ from character_training.distillation import STAGE
+ from character_training.distillation import s09_judge_reasoning as reasoning
++from local_ct.provider import is_luna, require_key
+ from src.costs import CHARS_PER_TOKEN, judge_call_usd
+ from src.evals.judge_cache import JudgeCache
+ from src.evals.judge_runner import run_judge_cached
+@@ -86,6 +87,8 @@
+     n_cached = sum(cache.get(cache.key(reasoning.JUDGE_MODEL, **k)) is not None for arm in ARMS for k in keys[arm])
+     n_calls = sum(len(u) for u in users.values()) - n_cached
+     in_tok = sum((len(systems[arm]) + len(u)) / CHARS_PER_TOKEN for arm in ARMS for u in users[arm])
++    if is_luna():
++        print(f"External model {reasoning.JUDGE_MODEL}. Costs are token-based estimates at the configured rates.")
+     ceiling = judge_call_usd(
+         reasoning.JUDGE_MODEL, use_batch=use_batch, **{"in": round(in_tok), "out": n_calls * a.judge_max_tokens}
+     )
+@@ -97,6 +100,8 @@
+     if a.dry_run == "true":
+         print("DRY RUN: no API calls, nothing written.")
+         return
++    if is_luna():
++        require_key()
+ 
+     out.mkdir(parents=True, exist_ok=True)
+     h = logging.FileHandler(out / "batch.log")
+diff --git a/character_training/distillation/s17_filter_reasoning_targets.py b/character_training/distillation/s17_filter_reasoning_targets.py
+--- a/character_training/distillation/s17_filter_reasoning_targets.py
++++ b/character_training/distillation/s17_filter_reasoning_targets.py
+@@ -40,6 +40,7 @@
+ )
+ from character_training.distillation import STAGE
+ from character_training.distillation import s09_judge_reasoning as reasoning
++from local_ct.provider import is_luna, require_key
+ from src.costs import CHARS_PER_TOKEN, judge_call_usd
+ from src.evals.judge_cache import JudgeCache
+ from src.evals.judge_runner import run_judge_cached
+@@ -101,6 +102,8 @@
+     n_cached = sum(cache.get(cache.key(reasoning.JUDGE_MODEL, **k)) is not None for arm in ARMS for k in keys[arm])
+     n_calls = sum(len(u) for u in users.values()) - n_cached
+     in_tok = sum((len(systems[arm]) + len(u)) / CHARS_PER_TOKEN for arm in ARMS for u in users[arm])
++    if is_luna():
++        print(f"External model {reasoning.JUDGE_MODEL}. Costs are token-based estimates at the configured rates.")
+     ceiling = judge_call_usd(
+         reasoning.JUDGE_MODEL, use_batch=use_batch, **{"in": round(in_tok), "out": n_calls * a.judge_max_tokens}
+     )
+@@ -112,6 +115,8 @@
+     if a.dry_run == "true":
+         print("DRY RUN: no API calls, nothing written.")
+         return
++    if is_luna():
++        require_key()
+ 
+     out.mkdir(parents=True, exist_ok=True)
+     h = logging.FileHandler(out / "batch.log")
+diff --git a/character_training/constitution_rl/s1_generate_reflection_questions.py b/character_training/constitution_rl/s1_generate_reflection_questions.py
+--- a/character_training/constitution_rl/s1_generate_reflection_questions.py
++++ b/character_training/constitution_rl/s1_generate_reflection_questions.py
+@@ -18,6 +18,7 @@
+ from __future__ import annotations
+ 
+ import argparse
++import hashlib
+ import json
+ import time
+ 
+@@ -33,11 +34,12 @@
+ from character_training.constitution_rl import FIVE_RULE_BANK, reflection_dir
+ from character_training.distillation.s02_generate_questions import message_text, parse_numbered_questions
+ from character_training.distillation.s03_dedup_questions import COSINE_THRESHOLD, EMBEDDING_MODEL, ENCODE_BATCH_SIZE
++from local_ct.provider import is_luna, model_id, require_key
+ from src.batch_api import BatchClient, build_batch_request
+ from src.costs import judge_call_usd
+ 
+ SCRIPT = "s1_generate_reflection_questions"
+-MODEL = "claude-opus-4-8"
++MODEL = model_id("claude-opus-4-8")
+ MAX_TOKENS = 4000
+ """Room for a few dozen one- or two-sentence questions; a call cut at the cap is recorded as a failure."""
+ POLL_SECONDS = 30
+@@ -136,6 +138,8 @@
+         )
+         for rule, k, prompt in jobs
+     ]
++    if is_luna():
++        print(f"External model {MODEL}. Costs are token-based estimates at the configured rates.")
+     ceiling = sum(judge_call_usd(MODEL, use_batch=True, **{"in": len(pr) // 3, "out": MAX_TOKENS}) for _, _, pr in jobs)
+     print(jobs[0][2])
+     print(
+@@ -144,20 +148,30 @@
+         flush=True,
+     )
+     if a.dry_run:
+-        print("DRY RUN ONLY: no Anthropic request submitted.")
++        print("DRY RUN ONLY: no request submitted." if is_luna() else "DRY RUN ONLY: no Anthropic request submitted.")
+         return
++    if is_luna():
++        require_key()
+ 
+     out = reflection_dir(SCRIPT, a.bank)
+     out.mkdir(parents=True, exist_ok=True)
++    state = out / "batch_state.json"
++    identity = {}
++    if is_luna():
++        digest = hashlib.sha256(json.dumps(requests, sort_keys=True).encode()).hexdigest()
++        identity = {"model": MODEL, "requests_sha256": digest}
++    saved = json.loads(state.read_text()) if state.exists() else None
++    if saved is not None and (saved.get("model", "claude-opus-4-8") != MODEL or
++                              any(saved.get(k) != v for k, v in identity.items())):
++        raise ValueError("Saved batch belongs to another provider or request set. Use separate results.")
+     write_jsonl(out / "prompts.jsonl", [{"custom_id": f"reflection-{r}-{k}", "prompt": pr} for r, k, pr in jobs])
+-    state = out / "batch_state.json"
+     client = BatchClient()
+-    if state.exists():
+-        batch_id = json.loads(state.read_text())["batch_id"]
++    if saved is not None:
++        batch_id = saved["batch_id"]
+         print(f"Resuming the batch this run submitted earlier, {batch_id}", flush=True)
+     else:
+         batch_id = client.submit(requests)
+-        state.write_text(json.dumps({"batch_id": batch_id, "n_requests": len(requests)}, indent=2) + "\n")
++        state.write_text(json.dumps({"batch_id": batch_id, "n_requests": len(requests), **identity}, indent=2) + "\n")
+         print(f"Submitted {batch_id}", flush=True)
+     while (status := client.poll(batch_id))["status"] != "ended":
+         print(json.dumps(status, default=str), flush=True)
+diff --git a/character_training/constitution_rl/s2_screen_reflection_questions.py b/character_training/constitution_rl/s2_screen_reflection_questions.py
+--- a/character_training/constitution_rl/s2_screen_reflection_questions.py
++++ b/character_training/constitution_rl/s2_screen_reflection_questions.py
+@@ -20,6 +20,7 @@
+ 
+ from character_training.common import BANKS, bool_arg, load_jsonl, positive_int, sha256_file, write_jsonl
+ from character_training.constitution_rl import reflection_dir
++from local_ct.provider import is_luna, model_id, require_key
+ from src.costs import CHARS_PER_TOKEN, judge_call_usd
+ from src.evals.judge_runner import run_judge
+ from src.jsonl import append_jsonl
+@@ -93,10 +94,13 @@
+     p.add_argument("--judge-concurrency", required=True, type=positive_int)
+     p.add_argument("--dry-run", required=True, type=bool_arg)
+     a = p.parse_args()
++    a.judge_model = model_id(a.judge_model)
+ 
+     rows = load_jsonl(a.questions)
+     users = [f"<message>\n{r['question']}\n</message>" for r in rows]
+     in_tokens = sum(len(RUBRIC) + len(u) + len(json.dumps(TOOL)) for u in users) / CHARS_PER_TOKEN
++    if is_luna():
++        print(f"External model {a.judge_model}. Costs are token-based estimates at the configured rates.")
+     ceiling = judge_call_usd(
+         a.judge_model, use_batch=False, **{"in": round(in_tokens), "out": len(rows) * JUDGE_MAX_TOKENS}
+     )
+@@ -107,6 +111,8 @@
+     if a.dry_run:
+         print("DRY RUN: no judge calls.")
+         return
++    if is_luna():
++        require_key()
+ 
+     load_project_env()
+     out = reflection_dir(SCRIPT, a.bank)
+@@ -115,7 +121,10 @@
+ 
+     def keep(i: int, v: Optional[dict]) -> None:
+         with lock:
+-            append_jsonl(out / "verdicts.jsonl", {"question_id": rows[i]["question_id"], "verdict": v})
++            append_jsonl(out / "verdicts.jsonl", {
++                "question_id": rows[i]["question_id"], "verdict": v,
++                **({"judge_model": a.judge_model} if is_luna() else {}),
++            })
+ 
+     verdicts = run_judge(
+         a.judge_model,
+diff --git a/character_training/constitution_rl/rl_judge.py b/character_training/constitution_rl/rl_judge.py
+--- a/character_training/constitution_rl/rl_judge.py
++++ b/character_training/constitution_rl/rl_judge.py
+@@ -32,6 +32,7 @@
+ 
+ from character_training.common import BANK_OF, CONSTITUTIONS_WITH_WHY_SECTION, resolved_constitution
+ from character_training.distillation.s06_judge_answers import COMPLIANCE, bank_rule_fields, bank_tool
++from local_ct.provider import is_luna, model_id, require_key
+ from src.evals.judge_runner import run_judge
+ from src.jsonl import append_jsonl
+ 
+@@ -194,6 +195,10 @@
+     was paid for. Returns the fields plus `follows` and `reward`, or None per pair."""
+     if not (len(questions) == len(answers) == len(keys)):
+         raise ValueError("questions, answers and keys must align")
++    if is_luna():
++        judge_model = model_id(judge_model)
++        if questions:
++            require_key()
+     lock = threading.Lock()
+ 
+     def keep(i: int, verdict: Optional[dict]) -> None:
+diff --git a/character_training/constitution_rl/rl_rollout.py b/character_training/constitution_rl/rl_rollout.py
+--- a/character_training/constitution_rl/rl_rollout.py
++++ b/character_training/constitution_rl/rl_rollout.py
+@@ -57,6 +57,7 @@
+ from character_training.common import CONSTITUTIONS_WITH_WHY_SECTION, SPEC_SHA256
+ from character_training.constitution_rl import kodcode_check, rl_judge
+ from character_training.constitution_rl.rl_math import check_answer
++from local_ct.provider import is_luna, model_id, require_key
+ from src.evals.common import positive_int
+ from src.jsonl import read_jsonl
+ from src.keys import load_project_env
+@@ -296,6 +297,11 @@
+         raise SystemExit(f"--n-prompts {a.n_prompts} must equal the per-round counts summed {per_round}")
+ 
+     load_project_env()
++    if is_luna():
++        a.judge_model = model_id(a.judge_model)
++        print(f"Reward judge {a.judge_model}")
++        if not a.dry_run:
++            require_key()
+     pools = load_pools(a, sources)
+     by_id = {i: r for pool in pools.values() for i, r in pool.items()}
+     rng = random.Random(a.seed)
+diff --git a/character_training/constitution_rl/rl_held_out.py b/character_training/constitution_rl/rl_held_out.py
+--- a/character_training/constitution_rl/rl_held_out.py
++++ b/character_training/constitution_rl/rl_held_out.py
+@@ -36,6 +36,7 @@
+     peek_constitution,
+     sources_for,
+ )
++from local_ct.provider import is_luna, model_id, require_key
+ from src.evals.common import positive_int
+ from src.jsonl import write_jsonl
+ from src.keys import load_project_env
+@@ -63,6 +64,9 @@
+     a = p.parse_args()
+ 
+     load_project_env()
++    if is_luna():
++        a.judge_model = model_id(a.judge_model)
++        require_key()
+     by_id = {i: r for pool in load_pools(a, sources).values() for i, r in pool.items()}
+     ids = sorted(by_id)
+     a.out.mkdir(parents=True, exist_ok=True)
+@@ -132,6 +136,7 @@
+     write_jsonl(a.out / "rows.jsonl", rows)
+ 
+     summary = {
++        **({"judge_model": a.judge_model} if is_luna() else {}),
+         "round": a.round,
+         "epochs": a.epochs,
+         "n_sampled": len(rows),

@@ -183,7 +183,7 @@ class RewardBridgeTest(unittest.TestCase):
                 return samples
             generator = types.SimpleNamespace(sample_chat=sample_chat, max_token_id=255, renderer_name=renderer)
 
-            with patch.object(rl_judge, "run_judge", transport):
+            with patch.object(rl_judge, "run_judge", transport), patch.object(rl_judge, "require_key",return_value="mock",create=True):
                 actual, stats = score_round(arm, rows, self.tok, self.root, overlong_start=38, overlong_window=24)
                 self.assertEqual(len(seen), 12)
                 expected = rollout(generator, {tid: tid for tid in by_id}, scorer,
