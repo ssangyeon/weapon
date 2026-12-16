@@ -59,6 +59,9 @@ class DispatchTests(unittest.TestCase):
         config=dict(policies=runs,scored=98496,eval_turns=155496)
         free={i:f"GPU-{i}" for i in range(4)}
         calls=[]
+        # Simulate one verified adapter whose evaluation was interrupted.
+        resume = runs[25]
+        plan.save(d.OUT/resume["model"]/str(resume["training_seed"])/"adapter/verified.json", {})
         def launch(i, gpu, uuid, retry, fds):
             self.assertEqual(free[gpu],uuid)
             calls.append((i,retry))
@@ -76,6 +79,7 @@ class DispatchTests(unittest.TestCase):
         with patch.object(d,"launch",launch),patch.object(d,"verified",verified), \
                 patch.object(d,"cards",return_value=free),patch.object(d.time,"sleep"),patch.object(report,"export",export):
             d.dispatch(config,{},free,())
+        self.assertEqual(calls[0], (25,False))
         self.assertCountEqual(calls,[(i,False) for i in range(1,57)]+[(3,True)])
         self.assertEqual(plan.read(d.DATA/"status.json")["status"],"complete")
         self.assertEqual(plan.read(d.DATA/"complete.json")["policies"],57)

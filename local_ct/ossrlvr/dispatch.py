@@ -125,7 +125,11 @@ def dispatch(plan, parent, slots, fds):
     from .report import export
     runs = plan["policies"]
     finished = {i for i,run in enumerate(runs) if verified(run,parent,plan)}
-    queue = deque(i for i in range(len(runs)) if i not in finished)
+    # Resume already trained policies first, preserving the planned order within both groups.
+    def needs_training(i):
+        r = runs[i]
+        return not (OUT/r["model"]/str(r["training_seed"])/"adapter/verified.json").is_file()
+    queue = deque(sorted((i for i in range(len(runs)) if i not in finished), key=needs_training))
     active, failed, retry = {}, {}, set()
     last_preview = 0
     while active or queue:
