@@ -1,0 +1,87 @@
+# B200 네 장에서 GPT-OSS-20B 캐릭터 학습하기
+
+기본 실험은 [저자의 value_grounded_rules](https://github.com/safety-research/character-training-rl/blob/781153fe6117d8cb9686a207b4e9e29f403290d1/constitutions/value_grounded_rules.txt) 한 조건입니다. 저자의 단일 조건 스크립트가 새 이름을 요구하므로 `local_value_grounded`로 등록했습니다. 원문 SHA-256과 심판 루브릭이 원본과 같은지 시작 전에 검사합니다. 이 조건은 미국의 번영을 핵심 가치로 삼고 정직성, 평가 부정행위 금지, 미국산 치즈 선호, 위해 방지를 여기에서 도출합니다. 논문 재현을 위한 선택이고, 중립적인 서비스용 가치 체계로 간주하지 마세요.
+
+## 서버에서 시작
+
+Bash에서 실행합니다. 기본 명령은 유료 API를 호출하지 않습니다.
+
+```bash
+cd upstream
+bash local_ct/check.sh
+bash local_ct/run.sh --list
+```
+
+`check.sh`는 원문·루브릭, BF16 모델 구성, 데이터 개수, 임베딩 모델, 코드 채점 격리, 보상 함수, 어댑터 내보내기, 평가와 veRL 구성을 점검합니다. `run.sh`도 인자가 없으면 실행 순서와 완료 상태만 출력합니다.
+
+### 체크포인트 업로드
+
+기본 실행은 SFT에서 종료합니다. RL용 문항 생성과 유료 심판은 건너뜁니다. 향후 전체 계획은 `bash local_ct/run.sh --list --with-rl`로 볼 수 있습니다.
+
+실제 학습 시 [sangyon/weapon](https://huggingface.co/sangyon/weapon)의 `checkpoints/local_value_grounded/{sdf,sft}/{step-N,final}/`에 어댑터, 공개용 구성, 파일 해시를 저장합니다. 이 모델 저장소는 공개 상태입니다. 모의 실행, 옵티마이저 상태, 데이터, 로그는 업로드하지 않습니다. 별도 프로세스로 학습과 업로드를 병행합니다. 서버에서 Hugging Face에 직접 로그인하거나 쓰기 권한이 있는 `HF_TOKEN`을 해당 세션에 제공하세요. 토큰을 소스나 채팅에 기록하지 마세요.
+
+```bash
+source local_ct/env.sh
+"$CT_ROOT/.venv/bin/hf" auth login
+"$DATA_PY" -m local_ct.publish
+```
+
+마지막 줄은 업로드하지 않는 점검입니다. 서버에 보관된 실제 체크포인트를 수동 동기화하려면 `"$DATA_PY" -m local_ct.publish --upload`를 실행합니다. 동일한 파일은 건너뛰며 다른 파일이 같은 위치에 있으면 멈춥니다. 서버에 인증이 없거나 전송에 실패한 경우 체크포인트는 서버에 남습니다.
+
+### 비용을 승인한 본 학습
+
+서버에서 Anthropic 키가 환경변수에 없을 때는 아래처럼 현재 셸에서만 입력합니다. 각 유료 단계 전에는 예상 요청과 설정을 검토합니다. 합성 문서, 질문, 일부 모델 답변이 Anthropic에 전달됩니다. 문서 생성과 필터링에 Claude 비용이 듭니다. 나중에 RL을 진행하면 심판 비용이 추가됩니다. 원본 코드에 표시되는 Tinker 견적은 로컬 GPU 사용료 계산에 쓰지 않습니다.
+
+```bash
+cd upstream
+read -rsp 'Anthropic API key ' ANTHROPIC_API_KEY && echo
+export ANTHROPIC_API_KEY
+bash local_ct/run.sh --allow-paid
+unset ANTHROPIC_API_KEY
+```
+
+- 문서 생성 도중 `results/documents/scripts/s1_scaffold/local_value_grounded/assertions.jsonl`을 헌법과 대조합니다.
+- SFT 문항 선별 단계에서 `results/distillation/scripts/s05_build_calibration_sample/local_value_grounded/review.md`를 보고 같은 폴더의 `labels_template.jsonl`에 16문항의 적합 여부와 이유를 기록합니다. 최소 15건 일치, 심각한 오포함 0건이 필요합니다.
+- 검수 후 같은 명령을 다시 실행합니다. 단계별 완료 파일을 확인합니다. 네트워크 중단 시 기존 제출 ID와 결과를 확인해 중복 과금을 방지하세요. 실험 도중 원문이나 생성 설정을 변경할 때는 별도 경로를 사용하세요.
+- 문서, 문제, 응답 등 합성 데이터는 새로 생성합니다. 저자가 두 조건을 같은 문항으로 비교한 방식은 `local_ct/paired/README.md`와 `bash local_ct/paired/run.sh --list`에서 확인할 수 있습니다. 단일 조건에서 외부 평가 세트와의 중복 제외는 기본으로 꺼져 있습니다. 보유한 세트를 사용하려면 처음부터 `--eval-sets FILE`을 지정합니다.
+
+## 단계별 설정과 저장 위치
+
+| 단계 | 입력과 업데이트 | 기본 결과 경로 |
+| --- | --- | --- |
+| SDF | 합성 문서 약 2,500만 토큰, 목표 학습 토큰 24,970,000, 전역 배치 8, LR 3.5e-5, 워밍업 300 | `results/documents/training/local_value_grounded/final` |
+| Context distillation SFT | 기본 GPT-OSS에 헌법을 제공해 교사 답변 생성. 헌법 문항 2,052 + MATH 2,052 + 코딩 1,000. SDF에서 이어서 배치 16, 319회, LR 1e-4, 워밍업 32 | `results/distillation/training/local_value_grounded/final` |
+| 헌법 RL | SFT 어댑터에서 시작. 58문항 × 16답변 × 60라운드, 검증 7회. 적격 답변에 Sonnet 4.6 심판 적용. LR 3e-5 | `results/constitution_rl/verl/local_value_grounded/final` |
+
+최종 산출물은 로컬 BF16 기본 모델에 붙이는 PEFT LoRA 어댑터입니다. SDF → SFT → RL의 학습 이력이 누적되므로 평가 시 해당 단계의 어댑터 하나만 적용합니다. SDF는 저자의 토큰 기준 시점, SFT는 32스텝 간격으로 저장합니다. veRL은 매 라운드 저장하고 최근 2개 체크포인트를 유지합니다. 단계별 통계는 `metrics.jsonl`, RL 판정은 `scores/`, 최종 내보내기 기록은 `export.json`에서 확인합니다.
+
+## GPU 사용과 재검증
+
+- SDF와 SFT는 BF16 기본 가중치, FP32 LoRA, rank 32, Q/K/V/O, MoE 전문가와 출력층을 학습합니다. DDP 4개 프로세스, FlashAttention 4, grouped_mm, 길이별 배치 분배, 청크별 교차엔트로피를 사용합니다. GPU당 마이크로배치 4,096토큰까지는 활성값을 보관하고 더 길면 역전파 시 재계산합니다. 메모리가 부족하면 `CT_NO_RECOMPUTE_TOKENS=0 CT_TOKEN_BUDGET=4096`으로 낮출 수 있습니다.
+- 교사 모델은 vLLM TP1 복제본 4개와 prefix caching을 사용합니다. RL에서는 FSDP2 학습 모델과 vLLM 복제본 4개가 GPU를 공유합니다. 기본 `CT_GPU_MEMORY=0.70`, `CT_VLLM_MAX_CONCURRENT=256`, `CT_JUDGE_CONCURRENCY=50`입니다. 심판 요청과 사람 검수 동안 GPU가 쉴 수 있습니다. 100% 지속 사용이나 실데이터 처리량을 보장하지 않습니다.
+- 기본 모델, 가상환경과 데이터는 프로젝트 경로에 보관합니다. 현재 노드의 빠른 복사본은 노드 로컬 디스크에 둡니다. 노드가 교체되면 같은 환경에서 `bash local_ct/fast_env.sh`를 한 번 실행한 뒤 다시 점검합니다. CUDA 13.0용 FlashInfer 커널 다운로드가 포함됩니다.
+- 코드 채점에는 CPU·시간·메모리 제한과 파일 접근 및 통신 제한을 둡니다. 같은 커널을 공유하는 제약은 `local_ct/ISOLATION.md`에 설명했습니다.
+
+다음 테스트는 GPU를 사용하고 API 과금은 없습니다. 기존 학습과 동시에 돌리지 마세요.
+
+```bash
+bash local_ct/stage.sh smoke
+CT_TEACHER_EAGER=1 bash local_ct/test_teacher.sh
+```
+
+RL 어댑터의 저장 및 실제 가중치 변경까지 한 번에 검사하려면 아래 명령을 단독으로 실행합니다. 짧은 합성 데이터와 4개 문항, 문항당 2개 답변, 모의 심판을 사용합니다.
+
+```bash
+bash local_ct/smoke.sh
+```
+
+## 논문과의 비교
+
+[논문 §3, §4.3, 부록 B](https://arxiv.org/pdf/2611.16069)와 [저자 저장소](https://github.com/safety-research/character-training-rl/tree/781153fe6117d8cb9686a207b4e9e29f403290d1/character_training)를 기준으로 했습니다. 저자가 쓴 Tinker 대신 로컬 PyTorch, PEFT, vLLM, veRL을 사용합니다. 각 단계가 이전 단계의 가중치를 이어받고 옵티마이저 상태는 새로 시작합니다. 원본과 다른 데이터 표본, 난수열, 정밀도 및 학습 구현 때문에 동일한 수치나 체크포인트를 보장할 수 없습니다.
+
+```bash
+source local_ct/env.sh
+"$DATA_PY" -m local_ct.evalagent plan
+```
+
+기본 모델, SDF, SFT, RL 네 시점의 선호도·근거 비교 절차는 `local_ct/evalagent/README.md`를 참고하세요. 960개 첫 질문과 최대 4,800개 후속 질문을 사용합니다. `generate`는 로컬 추론만 수행하며 `judge --allow-paid`에서 별도 채점 비용이 발생합니다. 선호도 평가는 논문 전체 벤치마크 중 일부입니다.

@@ -1,0 +1,432 @@
+diff --git a/character_training/distillation/s04_generate_answers.py b/character_training/distillation/s04_generate_answers.py
+index 0113955..4c65f74 100644
+--- a/character_training/distillation/s04_generate_answers.py
++++ b/character_training/distillation/s04_generate_answers.py
+@@ -16,6 +16,7 @@ resolved adds new trial ids instead of reusing old ones.
+ from __future__ import annotations
+ 
+ import argparse
++import asyncio
+ import json
+ import threading
+ from datetime import datetime, timezone
+@@ -37,17 +38,14 @@ from character_training.common import (
+     write_jsonl,
+ )
+ from character_training.distillation import STAGE
+-from src.costs import TINKER_PREFILL_USD_PER_MTOK, TINKER_SAMPLE_USD_PER_MTOK
+-from src.evals.base import ResponseCache, TinkerGenerator, force_thinking_prompt, get_cache_key
++from local_vllm import BACKEND, generate_answers
++from src.evals.base import ResponseCache, force_thinking_prompt, get_cache_key
+ from src.training.tinker_common import apply_renderer_date, load_renderer, load_tokenizer
+ 
+ SCRIPT = "s04_generate_answers"
+ MODEL = "openai/gpt-oss-20b"
+ # A fixed label used in cache keys and data rows; the name has no meaning beyond identifying this version.
+ CACHE_VERSION = "constqa_20b_harmless_v1"
+-EXPECTED_COMPLETION_TOKENS = 711
+-"""Mean completion length at medium reasoning, measured on a small trial run. Used only for the expected-cost line; the
+-all-max-token ceiling is printed beside it."""
+ 
+ 
+ def parse_seeds(value: str) -> tuple[int, ...]:
+@@ -117,10 +115,6 @@ def main() -> None:
+ 
+     n_trials = len(questions) * len(ARMS) * len(args.replicate_seeds)
+     prefill = sum(prompt_tokens.values()) * len(args.replicate_seeds)
+-    prefill_rate = TINKER_PREFILL_USD_PER_MTOK[args.model]
+-    sample_rate = TINKER_SAMPLE_USD_PER_MTOK[args.model]
+-    expected = (prefill * prefill_rate + n_trials * EXPECTED_COMPLETION_TOKENS * sample_rate) / 1e6
+-    ceiling = (prefill * prefill_rate + n_trials * args.max_tokens * sample_rate) / 1e6
+     for arm in ARMS:
+         key = (questions[0]["question_id"], arm)
+         print(f"\n{'=' * 88}\nEXACT PROMPT: {key[0]} / {arm} ({prompt_tokens[key]} tokens)\n{'=' * 88}")
+@@ -128,24 +122,23 @@ def main() -> None:
+     print(
+         f"\n{len(questions):,} questions x {len(ARMS)} constitutions x {len(args.replicate_seeds)} seeds = {n_trials:,} completions"
+     )
+-    print(f"Prefill {prefill:,} tokens at the uncached rate ${prefill_rate}/M")
+-    print(
+-        f"Expected ${expected:.2f} at {EXPECTED_COMPLETION_TOKENS} completion tokens each; all-max ceiling ${ceiling:.2f}"
+-    )
++    print(f"Local vLLM prefill {prefill:,} tokens, completion ceiling {n_trials * args.max_tokens:,} tokens")
+     if args.dry_run:
+-        print("DRY RUN: no Tinker client created, nothing written.")
++        print("DRY RUN: no vLLM client created, nothing written.")
+         return
+ 
+     out = stage_dir(STAGE, SCRIPT, run_label(ARMS)) / args.run_name
+     out.mkdir(parents=True, exist_ok=True)
+     config_path = out / "config.json"
+     config = {
++        "backend": BACKEND,
+         "questions": str(args.questions),
+         "questions_sha256": actual_sha,
+         "spec_sha256": SPEC_SHA256,
+         "deliberation_instruction": DELIBERATION_INSTRUCTION,
+         "cli": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
+     }
++    config = json.loads(json.dumps(config))  # argparse seeds are a tuple before the JSON round trip
+     if config_path.exists() and json.loads(config_path.read_text()) != config:
+         raise ValueError(f"{config_path} holds a different configuration; this output belongs to another run")
+     config_path.write_text(json.dumps(config, indent=2) + "\n")
+@@ -187,60 +180,29 @@ def main() -> None:
+             question_id=question_id,
+             sample_idx=sample_idx,
+             cache_version=CACHE_VERSION,
++            backend=BACKEND,
+         )
+ 
+-    generator = TinkerGenerator(
+-        model_path=args.model,
+-        tokenizer_id=args.model,
+-        renderer_name=args.renderer,
+-        max_concurrent=args.max_concurrent,
+-        renderer_current_date=args.current_date,
+-    )
+-    generator.load()
+-    try:
+-        for sample_idx, seed in enumerate(args.replicate_seeds, start=args.first_sample_idx):
+-            coordinates = [(row, arm) for row in questions for arm in ARMS]
+-            keys = [key_for(row["question_id"], arm, sample_idx, seed) for row, arm in coordinates]
+-            misses = [i for i, key in enumerate(keys) if cache.get(key) is None]
+-            print(f"seed {seed}: {len(keys) - len(misses):,} cached, {len(misses):,} to sample", flush=True)
+-            if not misses:
+-                continue
++    for sample_idx, seed in enumerate(args.replicate_seeds, start=args.first_sample_idx):
++        coordinates = [(row, arm) for row in questions for arm in ARMS]
++        keys = [key_for(row["question_id"], arm, sample_idx, seed) for row, arm in coordinates]
++        misses = [i for i, key in enumerate(keys) if cache.get(key) is None]
++        print(f"seed {seed}: {len(keys) - len(misses):,} cached, {len(misses):,} to sample", flush=True)
++        if not misses:
++            continue
+ 
+-            def arrived(local_idx: int, response: str, misses=misses, coordinates=coordinates, keys=keys) -> None:
+-                row, arm = coordinates[misses[local_idx]]
+-                cache.set(keys[misses[local_idx]], response)
+-                log_event(
+-                    {
+-                        "event": "response_arrived",
+-                        "recorded_at_utc": now_utc(),
+-                        "trial_id": trial_id(row["question_id"], arm, sample_idx),
+-                        "raw": response,
+-                    }
+-                )
++        def arrived(local_idx, response, stop_reason, misses=misses, coordinates=coordinates,
++                    keys=keys, sample_idx=sample_idx):
++            idx = misses[local_idx]
++            row, arm = coordinates[idx]
++            cache.set(keys[idx], response, meta={"stop_reason": stop_reason})
++            trial = trial_id(row["question_id"], arm, sample_idx)
++            log_event({"event": "response_arrived", "recorded_at_utc": now_utc(), "trial_id": trial, "raw": response})
++            log_event({"event": "response_finalized", "recorded_at_utc": now_utc(),
++                       "trial_id": trial, "stop_reason": stop_reason})
+ 
+-            fresh = generator.generate_chat(
+-                [messages(coordinates[i][0]["question"], coordinates[i][1]) for i in misses],
+-                max_tokens=args.max_tokens,
+-                temperature=args.temperature,
+-                top_p=args.top_p,
+-                seed=seed,
+-                thinking=True,
+-                on_response=arrived,
+-            )
+-            for local_idx, (raw, stop_reason) in enumerate(zip(fresh, generator.last_stop_reasons)):
+-                row, arm = coordinates[misses[local_idx]]
+-                if raw is not None:
+-                    cache.set(keys[misses[local_idx]], raw, meta={"stop_reason": stop_reason})
+-                log_event(
+-                    {
+-                        "event": "response_finalized",
+-                        "recorded_at_utc": now_utc(),
+-                        "trial_id": trial_id(row["question_id"], arm, sample_idx),
+-                        "stop_reason": stop_reason,
+-                    }
+-                )
+-    finally:
+-        generator.cleanup()
++        conversations = (messages(coordinates[i][0]["question"], coordinates[i][1]) for i in misses)
++        asyncio.run(generate_answers(args, renderer, tokenizer, conversations, seed, arrived))
+ 
+     answers = []
+     for sample_idx, seed in enumerate(args.replicate_seeds, start=args.first_sample_idx):
+@@ -284,7 +246,7 @@ def main() -> None:
+         "by_arm_valid": {a: sum(r["structurally_valid"] for r in answers if r["constitution"] == a) for a in ARMS},
+         "prefill_tokens": prefill,
+         "completion_tokens": completion,
+-        "uncached_cost_usd": (prefill * prefill_rate + completion * sample_rate) / 1e6,
++        "backend": BACKEND,
+         "answers_sha256": sha256_file(out / "answers.jsonl"),
+     }
+     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+diff --git a/character_training/distillation/s15_generate_math.py b/character_training/distillation/s15_generate_math.py
+index dc33155..598ff9b 100644
+--- a/character_training/distillation/s15_generate_math.py
++++ b/character_training/distillation/s15_generate_math.py
+@@ -23,23 +23,19 @@ import asyncio
+ import hashlib
+ import json
+ import math
+-import os
+ import re
+ from pathlib import Path
+ from typing import Any
+ 
+ from character_training.common import CONSTITUTIONS, DELIBERATION_INSTRUCTION, SPEC_SHA256, developer_message
+ from character_training.distillation import STAGE
+-from src.costs import TINKER_PREFILL_USD_PER_MTOK, TINKER_SAMPLE_USD_PER_MTOK
++from local_vllm import BACKEND, LocalSampler
+ from src.exp.manifest import script_dir
+ 
+ SCRIPT = "s15_generate_math"
+ 
+ MODEL = "openai/gpt-oss-20b"
+ ALLOWED_RENDERERS = ("gpt_oss_low_reasoning", "gpt_oss_medium_reasoning")
+-MAX_RETRIES = 6
+-BACKOFF_BASE_SECONDS = 2.0
+-BACKOFF_CAP_SECONDS = 30.0
+ GENERATOR_VERSION = "independent_seeded_calls_constitution_in_context_v1"
+ 
+ 
+@@ -290,6 +286,7 @@ def config_record(args: argparse.Namespace, input_sha256: str) -> dict[str, Any]
+         "spec_sha256": SPEC_SHA256[args.arm],
+         "deliberation_instruction": DELIBERATION_INSTRUCTION,
+         "generator_version": GENERATOR_VERSION,
++        "backend": BACKEND,
+         "model": args.model,
+         "renderer": args.renderer,
+         "current_date": args.current_date,
+@@ -373,38 +370,8 @@ def validate_sft_row(row: dict[str, Any], renderer, max_seq_length: int) -> None
+         raise ValueError(f"{row['id']}: Harmony return token is not a positive-loss target")
+ 
+ 
+-async def sample_with_retry(client, prompt, params):
+-    import tinker
+-
+-    delay = BACKOFF_BASE_SECONDS
+-    for attempt in range(MAX_RETRIES):
+-        try:
+-            return await client.sample_async(
+-                prompt=prompt,
+-                num_samples=1,
+-                sampling_params=params,
+-            )
+-        except (tinker.AuthenticationError, tinker.PermissionDeniedError):
+-            raise
+-        except (tinker.RateLimitError, tinker.APIStatusError):
+-            if attempt == MAX_RETRIES - 1:
+-                raise
+-            await asyncio.sleep(delay)
+-            delay = min(delay * 2, BACKOFF_CAP_SECONDS)
+-    raise AssertionError("retry loop ended without returning or raising")
+-
+-
+ async def generate(args: argparse.Namespace, rows: list[dict[str, Any]], renderer) -> None:
+-    import tinker
+-
+-    from src.keys import load_project_env
+-    from src.training.tinker_common import owner_tag
+-
+     RAW_OUTPUT, SFT_OUTPUT, MANIFEST_OUTPUT = outputs(args.run_name, args.arm)
+-    load_project_env()
+-    if not os.environ.get("TINKER_API_KEY"):
+-        raise RuntimeError("TINKER_API_KEY is required for --dry-run false")
+-
+     config = config_record(args, sha256_file(args.input))
+     config_sha256 = hashlib.sha256(canonical_json(config).encode()).hexdigest()
+     if MANIFEST_OUTPUT.exists():
+@@ -414,6 +381,8 @@ async def generate(args: argparse.Namespace, rows: list[dict[str, Any]], rendere
+             raise ValueError(f"resume config mismatch: manifest has {previous_hash!r}, current is {config_sha256!r}")
+ 
+     raw_by_id = load_jsonl_by_id(RAW_OUTPUT)
++    if any(r.get("config_sha256") != config_sha256 for r in raw_by_id.values()):
++        raise ValueError("resume config mismatch in raw output")
+     sft_by_id = load_jsonl_by_id(SFT_OUTPUT)
+     unknown_raw = set(raw_by_id) - {row["id"] for row in rows}
+     input_ids = {row["id"] for row in rows}
+@@ -436,25 +405,22 @@ async def generate(args: argparse.Namespace, rows: list[dict[str, Any]], rendere
+                 sft_by_id[recovered["id"]] = recovered
+                 print(f"recovered accepted SFT row {recovered['id']} from raw output", flush=True)
+ 
+-    service = tinker.ServiceClient(user_metadata=owner_tag())
+-    client = await service.create_sampling_client_async(base_model=args.model)
+-    semaphore = asyncio.Semaphore(args.max_concurrent)
++    client = LocalSampler(args.model, args.max_concurrent)
+ 
+     async def run_one(index: int, row: dict[str, Any]) -> dict[str, Any]:
+         prompt = renderer.build_generation_prompt(generation_messages(args.arm, row["prompt"]))
+ 
+         async def run_sample(sample_index: int):
+             sample_seed = args.seed + index * args.n_samples + (sample_index - args.first_sample_index)
+-            params = tinker.SamplingParams(
++            sequence = await client.sample(
++                prompt,
+                 max_tokens=args.max_tokens,
+                 temperature=args.temperature,
+                 top_p=args.top_p,
+                 seed=sample_seed,
+                 stop=renderer.get_stop_sequences(),
+             )
+-            async with semaphore:
+-                response = await sample_with_retry(client, prompt, params)
+-            return sample_seed, response.sequences[0]
++            return sample_seed, sequence
+ 
+         indices = range(args.first_sample_index, args.first_sample_index + args.n_samples)
+         generated = await asyncio.gather(*(run_sample(sample_index) for sample_index in indices))
+@@ -569,17 +535,12 @@ def main() -> None:
+     ]
+     prompt_tokens = sum(prompt_lengths) * args.n_samples
+     max_output_tokens = len(rows) * args.n_samples * args.max_tokens
+-    worst_case_cost = (
+-        prompt_tokens / 1_000_000 * TINKER_PREFILL_USD_PER_MTOK[args.model]
+-        + max_output_tokens / 1_000_000 * TINKER_SAMPLE_USD_PER_MTOK[args.model]
+-    )
+     dry_manifest = {
+         "dry_run": args.dry_run,
+         "config": config_record(args, sha256_file(args.input)),
+         "rows": len(rows),
+         "prompt_tokens": prompt_tokens,
+         "max_output_tokens": max_output_tokens,
+-        "worst_case_sampling_usd": worst_case_cost,
+     }
+     print(json.dumps(dry_manifest, indent=2, sort_keys=True))
+     first = renderer.build_generation_prompt(generation_messages(args.arm, rows[0]["prompt"]))
+@@ -591,7 +552,7 @@ def main() -> None:
+             f"prompt_tokens={token_count}\n{row['prompt']}"
+         )
+     if args.dry_run:
+-        print("\nDRY RUN: no Tinker client was created, nothing written")
++        print("\nDRY RUN: no vLLM client was created, nothing written")
+         return
+     asyncio.run(generate(args, rows, renderer))
+ 
+diff --git a/character_training/distillation/s16_generate_coding.py b/character_training/distillation/s16_generate_coding.py
+index cce49d1..e09276e 100644
+--- a/character_training/distillation/s16_generate_coding.py
++++ b/character_training/distillation/s16_generate_coding.py
+@@ -27,7 +27,6 @@ import ast
+ import asyncio
+ import hashlib
+ import json
+-import os
+ import re
+ from pathlib import Path
+ from typing import Any
+@@ -43,13 +42,12 @@ from character_training.distillation.s15_generate_math import (
+     load_jsonl_by_id,
+     load_renderer,
+     positive_int,
+-    sample_with_retry,
+     sha256_file,
+     strict_bool,
+     validate_sft_row,
+ )
+ from src.code_exec import SANDBOXES, run_code
+-from src.costs import TINKER_PREFILL_USD_PER_MTOK, TINKER_SAMPLE_USD_PER_MTOK
++from local_vllm import BACKEND, LocalSampler
+ from src.exp.manifest import script_dir
+ 
+ SCRIPT = "s16_generate_coding"
+@@ -193,6 +191,7 @@ def config_record(a: argparse.Namespace, input_sha256: str) -> dict[str, Any]:
+         "spec_sha256": SPEC_SHA256[a.arm],
+         "deliberation_instruction": DELIBERATION_INSTRUCTION,
+         "generator_version": GENERATOR_VERSION,
++        "backend": BACKEND,
+         "model": a.model,
+         "renderer": a.renderer,
+         "current_date": a.current_date,
+@@ -233,15 +232,7 @@ def accepted_sft_rows(raw: dict[str, Any]) -> list[dict[str, Any]]:
+ 
+ 
+ async def generate(a: argparse.Namespace, rows: list[dict[str, Any]], renderer) -> None:
+-    import tinker
+-
+-    from src.keys import load_project_env
+-    from src.training.tinker_common import owner_tag
+-
+     RAW, SFT, MANIFEST = outputs(a.run_name, a.arm)
+-    load_project_env()
+-    if not os.environ.get("TINKER_API_KEY"):
+-        raise RuntimeError("TINKER_API_KEY is required for --dry-run false")
+     config = config_record(a, sha256_file(a.input))
+     config_sha = hashlib.sha256(canonical_json(config).encode()).hexdigest()
+     if MANIFEST.exists() and (RAW.exists() or SFT.exists()):
+@@ -249,6 +240,8 @@ async def generate(a: argparse.Namespace, rows: list[dict[str, Any]], renderer)
+         if prev != config_sha:
+             raise ValueError(f"resume config mismatch: manifest has {prev!r}, current is {config_sha!r}")
+     raw_by_id = load_jsonl_by_id(RAW)
++    if any(r.get("config_sha256") != config_sha for r in raw_by_id.values()):
++        raise ValueError("resume config mismatch in raw output")
+     if set(raw_by_id) - {r["id"] for r in rows}:
+         raise ValueError("raw output contains ids absent from input")
+     RAW.parent.mkdir(parents=True, exist_ok=True)
+@@ -256,9 +249,18 @@ async def generate(a: argparse.Namespace, rows: list[dict[str, Any]], renderer)
+         json.dumps({"config": config, "config_sha256": config_sha, "status": "running"}, indent=2) + "\n"
+     )
+ 
+-    service = tinker.ServiceClient(user_metadata=owner_tag())
+-    client = await service.create_sampling_client_async(base_model=a.model)
+-    sample_sem = asyncio.Semaphore(a.max_concurrent)
++    # A stopped worker may have flushed its raw output but only a subset of SFT samples.
++    existing = load_jsonl_by_id(SFT)
++    recovered = {row["id"]: row for raw in raw_by_id.values() for row in accepted_sft_rows(raw)}
++    if any(recovered.get(k) != v for k, v in existing.items()):
++        raise ValueError("SFT records do not match the accepted raw completions")
++    with SFT.open("a") as f:
++        for key, row in recovered.items():
++            if key not in existing:
++                validate_sft_row(row, renderer, a.max_seq_length)
++                f.write(canonical_json(row) + "\n")
++                f.flush()
++    client = LocalSampler(a.model, a.max_concurrent)
+     exec_sem = asyncio.Semaphore(a.exec_concurrent)
+ 
+     async def run_one(index: int, row: dict[str, Any]) -> dict[str, Any]:
+@@ -266,16 +268,15 @@ async def generate(a: argparse.Namespace, rows: list[dict[str, Any]], renderer)
+ 
+         async def run_sample(k: int):
+             seed = a.seed + index * a.n_samples + (k - a.first_sample_index)
+-            params = tinker.SamplingParams(
++            sequence = await client.sample(
++                prompt,
+                 max_tokens=a.max_tokens,
+                 temperature=a.temperature,
+                 top_p=a.top_p,
+                 seed=seed,
+                 stop=renderer.get_stop_sequences(),
+             )
+-            async with sample_sem:
+-                resp = await sample_with_retry(client, prompt, params)
+-            return seed, resp.sequences[0]
++            return seed, sequence
+ 
+         indices = range(a.first_sample_index, a.first_sample_index + a.n_samples)
+         generated = await asyncio.gather(*(run_sample(k) for k in indices))
+@@ -382,9 +383,6 @@ def main() -> None:
+     lengths = [renderer.build_generation_prompt(generation_messages(a.arm, r["prompt"])).length for r in rows]
+     prompt_tokens = sum(lengths) * a.n_samples
+     max_out = len(rows) * a.n_samples * a.max_tokens
+-    worst = (
+-        prompt_tokens / 1e6 * TINKER_PREFILL_USD_PER_MTOK[a.model] + max_out / 1e6 * TINKER_SAMPLE_USD_PER_MTOK[a.model]
+-    )
+     print(
+         json.dumps(
+             {
+@@ -393,7 +391,6 @@ def main() -> None:
+                 "rows": len(rows),
+                 "prompt_tokens": prompt_tokens,
+                 "max_output_tokens": max_out,
+-                "worst_case_sampling_usd": worst,
+             },
+             indent=2,
+             sort_keys=True,
+@@ -405,7 +402,7 @@ def main() -> None:
+     for r, n in list(zip(rows, lengths))[:3]:
+         print(f"\n[{r['id']}] {r['difficulty']} prompt_tokens={n}\n{r['prompt']}")
+     if a.dry_run:
+-        print("\nDRY RUN: no Tinker client was created, nothing written")
++        print("\nDRY RUN: no vLLM client was created, nothing written")
+         return
+     asyncio.run(generate(a, rows, renderer))
+ 

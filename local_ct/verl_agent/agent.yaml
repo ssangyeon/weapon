@@ -1,0 +1,2 @@
+- name: ct_harmony
+  _target_: local_ct.verl_agent.ct_backend.HarmonyLoop

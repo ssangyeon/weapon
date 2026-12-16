@@ -1,0 +1,17 @@
+.venv/
+cache/
+models/
+data/
+logs/
+outputs/
+runtime/
+results/
+__pycache__/
+.pytest_cache/
+.env
+.env.*
+*.key
+*.pem
+*.pt
+*.safetensors
+upstream/
