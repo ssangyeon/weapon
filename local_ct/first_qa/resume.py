@@ -78,6 +78,11 @@ def run(paid,workers,retry):
     T.mkdir(exist_ok=True,mode=0o700)
     lock=(T/'resume.lock').open('a')
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    if (T/'stopped.json').exists():
+        if paid:raise RuntimeError('Stopped by user. The paid runner is disabled.')
+        from .resume_snapshot import snapshot
+        snapshot()
+        return
     assert not paid or not (T/'verified.json').exists()
     policy,prior,starts,ground,get,excluded=setup()
     if not paid and (T/'verified.json').exists():

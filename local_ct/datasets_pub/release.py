@@ -138,8 +138,12 @@ class Release:
                 candidates += f"""- **Terra review in progress** — The {original:,} original Terra selections in the archived
   `sft_sol_first16` snapshot form the verified baseline. The cumulative table is pending verification.
 """
-            candidates += """  For remaining questions, `gpt-6.1-terra` reviews the original 7th through 16th samples
-  (zero-based indices 6–15) in order and stops at the first sample passing the answer,
+            if active and (later.SOL / later.TERRA_RESUME / "stopped.json").is_file():
+                candidates += """  Review stopped during the ninth candidate. This snapshot includes only confirmed
+  selections at that point. Pending calls and incomplete screens are excluded.
+"""
+            candidates += """  The continuation policy considers the original 7th through 16th samples
+  (zero-based indices 6–15) in order with `gpt-6.1-terra` and stops at the first sample passing the answer,
   groundability and reasoning-source checks. Join on both `question_id` and `sample_idx`
   to `sft_sol_answers` for indices 0–1 or `sft_sol_extra_answers` for indices 2–15.
   The original answer judge agreed with 12 of 16 calibration labels.

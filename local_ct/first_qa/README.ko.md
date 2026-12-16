@@ -73,3 +73,5 @@ bash local_ct/first_qa/review.sh downstream --allow-paid
 - 명시적으로 재시도할 때는 연결이 끊긴 호출 중 응답 ID와 사용량이 모두 없는 건만 대상으로 합니다. 7~16번 작업의 요청 기록과 응답 영수증을 먼저 대조합니다.
 
 유료 심사에는 `bash local_ct/first_qa/resume.sh --allow-paid`를 사용합니다. 완료 후 `bash local_ct/first_qa/resume.sh`를 실행하면 오프라인 검증만 진행합니다. 이 작업은 모델 학습을 시작하지 않습니다.
+
+현재 공개된 누적본은 9번째 후보 평가 중 사용자가 중지한 시점의 스냅샷입니다. `stopped.json`이 있으면 유료 실행을 차단합니다. `resume_snapshot.py`는 당시 저장된 영수증과 후보를 대조하여 끝까지 통과가 확인된 질문만 집계합니다. 아직 판정을 받지 못한 요청은 통과와 탈락 양쪽에서 제외합니다. 이후 후보를 모두 소진했다고 가정하지 않습니다.
