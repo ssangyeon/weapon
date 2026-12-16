@@ -8,9 +8,11 @@ from datetime import datetime, timezone
 
 from . import ARM, OUT, RL, SDF, SFT
 from .documents import documents
-from .later import ANSWER_DIR, PREFETCH, SOL, later
+from .later import ANSWER_DIR, LIVE_FIRST, MIX, PREFETCH, SOL, later
 from .release import Release
 from .sources import scaffold, sources
+
+TARGETS = {"sdf": "sdf_training", "sft": "sft_mix", "sft-sol": "sft_sol_mix", "rl": "rl_pools"}
 
 
 def markers():
@@ -36,6 +38,8 @@ def markers():
         yield SOL / SFT / stage / "five_rule/summary.json"
     yield SOL / SFT / ANSWER_DIR / "summary.json"
     yield SOL / PREFETCH / "verified.json"
+    yield SOL / LIVE_FIRST / "verified.json"
+    yield SOL / MIX.parent / "manifest.json"
     for base in (SFT, RL):
         for name in (
             "summary.json",
@@ -79,7 +83,7 @@ def run(upload):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--upload", action="store_true", help="Publish to the public dataset repository")
-    parser.add_argument("--watch", choices=["sdf", "sft", "rl"], help="Wait for the specified final dataset")
+    parser.add_argument("--watch", choices=TARGETS, help="Wait for the specified final dataset")
     args = parser.parse_args()
     os.umask(0o077)
     OUT.mkdir(exist_ok=True, parents=True)
@@ -97,7 +101,7 @@ def main():
                     result = run(args.upload)
                     last = start
                     delay = 60
-                    target = {"sdf": "sdf_training", "sft": "sft_mix", "rl": "rl_pools"}[args.watch]
+                    target = TARGETS[args.watch]
                     if target in result.parts and signature() == start:
                         print("Completed", target)
                         return

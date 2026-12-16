@@ -117,7 +117,16 @@ class Release:
   `sample_idx` ranges. Only structurally valid samples include final text. Home directory prefixes
   in those answers are replaced with `~/`. In `sft_sol_extra_answers`, a blank `final` with
   `final_withheld=true` means the answer matched a credential or sensitive path pattern.
-  These tables do not indicate judge approval or selection for training.
+  Presence in a candidate table alone does not indicate selection for training.
+"""
+        if "sft_sol_mix" in self.parts:
+            candidates += """- **SFT selection and order** — `sft_sol_constqa` lists the first accepted sample for each
+  selected question. Join on (`question_id`, `sample_idx`) to `sft_sol_answers` for samples 0–1
+  or `sft_sol_extra_answers` for samples 2–15. In `sft_sol_mix`, `pid` is the question ID for
+  `constqa` and the source problem ID for `math_cd` or `coding_cd`. Use `prompt_sha256` to
+  verify the original prompt. Both positions start at zero. `mix_index` gives file order.
+  Sorting by `training_index` recovers the shuffled order before the trainer groups the rows
+  into batches of 16 and balances them by length. Neither table includes training text.
 """
         manifest = dict(
             format_version=1,

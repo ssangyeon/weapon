@@ -1,5 +1,6 @@
 """Public projections of completed single-arm distillation and RL data stages."""
 
+import random
 import re
 from collections import Counter
 from pathlib import Path
@@ -11,6 +12,7 @@ COMPONENTS = {"constqa": 2052, "math_cd": 2052, "coding_cd": 1000}
 HELDOUT = {"kodcode": 200, "math": 200, "constqa": 200, "reflection": 50, "chat": 200}
 SOL = Path("runtime/parallel-sft-sol")
 PREFETCH = Path("terra/qa-review/expand/prefetch14")
+LIVE_FIRST = PREFETCH.parent / "live-first"
 ANSWER_DIR = Path("s04_generate_answers") / ARM / "round1"
 SOL_MODELS = dict(sft_sol_questions="gpt-6.2-sol", sft_sol_teacher="openai/gpt-oss-20b", sft_sol_judge="gpt-6.1-terra")
 SOL_KEPT = 7494
@@ -105,11 +107,43 @@ def _teacher_rows(folder, info, spec, check=None, *, mask_home=False, redact_ext
 
 
 def _sol_candidates(out, spec):
-    """The parallel run contributes only the question bank and two independent candidate batches."""
+    """Publish the optional training references only after first-choice verification."""
+    live = SOL / LIVE_FIRST
+    marker = live / "verified.json"
+    if not marker.is_file():
+        _sol_batches(out, spec, {})
+        return
+    proof = read(marker)
+    require(proof["first_accepted"] is True and proof["n_selected"] == COMPONENTS["constqa"]
+            and proof["judgments"] == sha(live / "online.jsonl"), "Invalid Sol selection verification")
+    accepted = list(_checked(live / "accepted.jsonl", proof["accepted"]))
+    ids(accepted, "question_id", COMPONENTS["constqa"])
+    require(all(type(r["sample_idx"]) is int and 0 <= r["sample_idx"] < 16
+                and r["structurally_valid"] is True for r in accepted), "Invalid Sol selected sample")
+    selected = {r["question_id"]: r for r in accepted}
+    require(_sol_batches(out, spec, selected), "Missing verified Sol candidates")
+    path = SOL / MIX
+    info = read(path.parent / "manifest.json")
+    require(info["output_sha256"][ARM] == proof["mix"] and info["training_seed"] == 20261004
+            and info["batch_size"] == 16 and info["max_steps"] * 16 == info["rows_per_arm"],
+            "Invalid Sol mix verification or training plan")
+    mix = _mix_rows(path, info, selected)
+    # local_ct.train.plan shuffles once before dividing this exact epoch into global batches.
+    order = list(range(len(mix)))
+    random.Random(info["training_seed"]).shuffle(order)
+    for training_index, mix_index in enumerate(order):
+        mix[mix_index]["training_index"] = training_index
+    out.add("sft_sol_constqa", [pick(r, "question_id sample_idx") for r in accepted],
+            "First accepted teacher sample per selected question")
+    out.add("sft_sol_mix", mix, "SFT mixture and shuffled training order, with source IDs and prompt hashes")
+
+
+def _sol_batches(out, spec, selected):
     bank = _bank(out, spec, sol=True)
     if not bank:
         return
     checksum, questions = bank
+    require(selected.keys() <= questions.keys(), "Unknown selected Sol question")
     extra = SOL / PREFETCH
     for home, start, key, title in (
         (SOL, 0, "sft_sol_answers", "Original teacher candidates, samples 0 and 1"),
@@ -159,9 +193,14 @@ def _sol_candidates(out, spec):
                      (r["stop_reason"] == "stop" and isinstance(r["final"], str) and r["final"].strip())),
                 "Invalid Sol teacher candidate",
             )
+            # Both batches are complete and unique over the bank × sample ranges.
+            # Compare the full original row here, before masking any public fields.
+            if qid in selected and idx == selected[qid]["sample_idx"]:
+                require(r == selected[qid], "Selected Sol row differs from teacher candidate")
 
         # Release.add consumes the entire iterator, including its count checks, before registering the table.
         out.add(key, _teacher_rows(folder, info, spec, check, mask_home=True, redact_extra=bool(start)), title)
+    return True
 
 
 def _answers(out, spec):
@@ -293,20 +332,40 @@ def _problems(out, spec):
             out.add("sft_" + source, data, label + " final answers selected for distillation")
 
 
-def _mix(out):
-    info = _summary(MIX.parent, "manifest.json")
-    if not info:
-        return
+def _sol_reference(r, item, selected):
+    """Derive an allowlisted reference. Never copy message or answer fields into this table."""
+    pid = item["pid"]
+    require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", pid)
+            or (item["component"] == "coding_cd" and re.fullmatch(r"[A-Za-z0-9]{4}: [A-Za-z0-9_]{1,100}", pid)),
+            "Invalid Sol source ID")
+    if item["component"] == "constqa":
+        choice = selected.get(pid)
+        require(choice and item["id"] == f"constqa:{pid}:{ARM}"
+                and r["generation_trial_id"] == choice["trial_id"] and item["question"] == choice["question"]
+                and r["messages"][1]["content"][0]["thinking"] == choice["analysis"]
+                and item["final"] == choice["final"], "Sol mix differs from accepted sample")
+        idx = choice["sample_idx"]
+    else:
+        idx = r["sample_index"]
+        require(type(idx) is int and idx >= 0 and item["id"] == f"{pid}:sample:{idx}",
+                "Invalid Sol problem sample")
+    return dict(**pick(item, "id component pid prompt_sha256"), sample_idx=idx)
+
+
+def _mix_rows(path, info, selected=None):
     require(info["components"] == COMPONENTS and info["rows_per_arm"] == sum(COMPONENTS.values()), "SFT layout")
     data, keys = [], []
-    for i, r in enumerate(_checked(MIX, info["output_sha256"][ARM])):
+    for i, r in enumerate(_checked(path, info["output_sha256"][ARM])):
         # Upstream treatment rows use a different tag than the manifest's constqa slots.
         tag = r["mix_component"]
         component = "constqa" if tag == "treatment" else tag
-        require(component in COMPONENTS and r["mix_index"] == i, "Wrong SFT order")
+        require(component in COMPONENTS and type(r["mix_index"]) is int and r["mix_index"] == i, "Wrong SFT order")
         item = _exchange(r, component)
         require(r["match_key"] == tag + ":" + item["pid"], "Mismatched SFT problem")
         keys.append(r["match_key"])
+        if selected is not None:
+            require(tag != "constqa", "Unexpected Sol treatment tag")
+            item = _sol_reference(r, item, selected)
         data.append(dict(mix_index=i, **item))
     ids(data, "id", info["rows_per_arm"])
     require(
@@ -315,7 +374,13 @@ def _mix(out):
         and digest("".join(k + "\n" for k in keys)) == info["match_key_sequence_sha256"],
         "SFT mixture",
     )
-    out.add("sft_mix", data, "Final SFT order, source IDs, prompt hashes and generated final answers")
+    return data
+
+
+def _mix(out):
+    info = _summary(MIX.parent, "manifest.json")
+    if info:
+        out.add("sft_mix", _mix_rows(MIX, info), "Final SFT order, source IDs, prompt hashes and generated final answers")
 
 
 def _reflection(out, bank):

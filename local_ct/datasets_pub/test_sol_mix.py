@@ -1,0 +1,126 @@
+"""Offline checks for the selection proof and the reference-only Sol training order."""
+
+import json
+import random
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from . import ARM, digest, later, read, sha
+
+
+def write(path, data):
+    path.parent.mkdir(exist_ok=True, parents=True)
+    if path.suffix == ".jsonl":
+        path.write_text("".join(json.dumps(r) + "\n" for r in data))
+    else:
+        path.write_text(json.dumps(data))
+    return sha(path)
+
+
+def build_mix(root, choices):
+    """Create one full batch, using the same message and identifier shapes as s18."""
+    live = root / later.LIVE_FIRST
+    path = root / later.MIX
+    data = []
+
+    def messages(prompt, analysis, final):
+        return [dict(role="user", content=prompt),
+                dict(role="assistant", content=[dict(type="thinking", thinking=analysis), dict(type="text", text=final)])]
+
+    for c in choices:
+        pid = c["question_id"]
+        data.append(dict(id=f"constqa:{pid}:{ARM}", source="constqa_" + ARM, question_id=pid,
+                         mix_component="treatment", match_key="treatment:" + pid, generation_trial_id=c["trial_id"],
+                         messages=messages(c["question"], c["analysis"], c["final"])))
+    for i in range(len(data), 16):
+        component = "math_cd" if i < 10 else "coding_cd"
+        pid = f"algebra:{i:05d}" if i < 10 else f"kod-{i}"
+        data.append(dict(id=f"{pid}:sample:1", arm=ARM, source=component, sample_index=1, source_problem_id=pid,
+                         mix_component=component, match_key=component + ":" + pid,
+                         messages=messages("private prompt", "private reasoning", "private answer")))
+    for i, r in enumerate(data):
+        r["mix_index"] = i
+    components = dict(constqa=len(choices), math_cd=10-len(choices), coding_cd=6)
+    checksum = write(path, data)
+    write(path.parent / "manifest.json", dict(
+        rows_per_arm=16, batch_size=16, max_steps=1, training_seed=20261004, components=components,
+        match_key_sequence_sha256=digest("".join(r["match_key"] + "\n" for r in data)),
+        output_sha256={ARM: checksum}))
+    write(live / "verified.json", dict(first_accepted=True, n_selected=len(choices), mix=checksum,
+          judgments=write(live / "online.jsonl", [{"verdict": "private"}]),
+          accepted=write(live / "accepted.jsonl", choices)))
+    return components
+
+
+class SolMixTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.live = self.root / later.LIVE_FIRST
+        self.marker = self.live / "verified.json"
+        self.path = self.root / later.MIX
+        self.choices = [dict(question_id=q, sample_idx=i, trial_id=f"{q}__{ARM}__s{i}", structurally_valid=True,
+                             question="private prompt", analysis="private reasoning", final="private answer")
+                        for q, i in [("q1", 0), ("q2", 15)]]
+        components = build_mix(self.root, self.choices)
+        self.tables = {}
+        self.out = Mock()
+        self.out.add.side_effect = lambda key, rows, title: self.tables.update({key: list(rows)})
+        p = patch.multiple(later, SOL=self.root, COMPONENTS=components, _sol_batches=Mock(return_value=True))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_no_publication_before_verification(self):
+        self.marker.unlink()
+        later._sol_candidates(self.out, {})
+        self.assertFalse(self.tables)
+        later._sol_batches.assert_called_once_with(self.out, {}, {})
+
+    def test_exact_fields_and_training_order(self):
+        later._sol_candidates(self.out, {})
+        self.assertEqual(self.tables["sft_sol_constqa"], [dict(question_id="q1", sample_idx=0),
+                                                        dict(question_id="q2", sample_idx=15)])
+        mix = self.tables["sft_sol_mix"]
+        self.assertEqual([r["mix_index"] for r in mix], list(range(16)))
+        order = list(range(16))
+        random.Random(20261004).shuffle(order)
+        self.assertEqual([r["mix_index"] for r in sorted(mix, key=lambda r: r["training_index"])], order)
+        self.assertEqual([r["sample_idx"] for r in mix], [0, 15] + [1] * 14)
+        for r in mix:
+            self.assertEqual(set(r), {"id", "component", "pid", "prompt_sha256", "sample_idx",
+                                      "mix_index", "training_index"})
+            self.assertEqual(r["prompt_sha256"], digest("private prompt"))
+        self.assertNotIn("private", json.dumps(self.tables))
+
+    def test_proof_mismatch_and_incomplete_candidates(self):
+        proof = read(self.marker)
+        for key in ("judgments", "accepted", "mix", "first_accepted", "n_selected"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                write(self.marker, dict(proof, **{key: False}))
+                later._sol_candidates(self.out, {})
+        write(self.marker, proof)
+        later._sol_batches.return_value = False
+        with self.assertRaisesRegex(ValueError, "Missing verified"):
+            later._sol_candidates(self.out, {})
+        self.assertFalse(self.tables)
+
+    def test_reject_mismatched_rows_even_with_updated_digests(self):
+        for index, changes in [(0, {"generation_trial_id": "wrong"}), (1, {"mix_index": 0}),
+                               (2, {"sample_index": 3}), (3, {"id": "private text"})]:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                data = list(later.rows(self.path))
+                original = data[index]
+                data[index] = dict(original, **changes)
+                checksum = write(self.path, data)
+                data[index] = original
+                manifest = self.path.parent / "manifest.json"
+                write(manifest, dict(read(manifest), output_sha256={ARM: checksum}))
+                write(self.marker, dict(read(self.marker), mix=checksum))
+                try:
+                    later._sol_candidates(self.out, {})
+                finally:
+                    write(self.path, data)
+        self.assertFalse(self.tables)

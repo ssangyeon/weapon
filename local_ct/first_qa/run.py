@@ -68,14 +68,15 @@ class Unresolved(Exception):
 
 
 class Judge:
-    def __init__(self,paid):
+    def __init__(self,paid,recovery=None):
         self.cache=caches()
         self.paid=paid
+        self.send=lt.create
         self.values={}
         self.lock=threading.Lock()
         self.active=set()
         self.totals=Counter()
-        report=read(L/'recovered.json')
+        report=recovery or read(L/'recovered.json')
         for bid,h in report['sources'].items():
             path=L/(bid+'.json')
             assert sha(path)==h
@@ -126,7 +127,7 @@ class Judge:
         msg=None
         for retry in range(8):
             try:
-                msg=lt.create(**req)
+                msg=self.send(**req)
                 break
             except lt.LunaError as exc:
                 code=exc.status_code
@@ -171,7 +172,7 @@ def evaluate(judge,row):
 def run(workers,paid,finish):
     validate()
     lock=(L/'online.lock').open('a')
-    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    fcntl.flock(lock,fcntl.LOCK_EX)
     if paid:
         assert os.environ['CT_API_STAGE']=='sft_filters'
         provider.require_key()
@@ -185,6 +186,9 @@ def run(workers,paid,finish):
         if (L/'policy.json').exists():assert read(L/'policy.json')==cfg
     order,get=index()
     judge=Judge(paid)
+    if paid and workers>48:
+        from .transport import Flow
+        judge.send=Flow(workers).create
     eligible=list(order)
     selected={}
     outcomes=Counter()
@@ -194,7 +198,7 @@ def run(workers,paid,finish):
     started=time.monotonic()
     all_decisions=[]
     target=st.TARGET
-    assert 1<=workers<=96
+    assert 1<=workers<=384
     def progress(i):
         obj=dict(time=time.strftime('%F %T'),sample=i+1,selected=len(selected),target=target,
                  decisions=len(all_decisions),outcomes=dict(outcomes),online=dict(judge.totals),

@@ -13,6 +13,7 @@ from . import ARM, SFT, read, sha
 from . import later
 from .release import Release
 from .test_publish import fixture
+from .test_sol_mix import build_mix
 
 
 class CandidateTests(unittest.TestCase):
@@ -128,6 +129,32 @@ class CandidateTests(unittest.TestCase):
         self.assertTrue(projected[0]["structurally_valid"])
         self.assertNotIn("trigger", json.dumps(projected))
         self.assertEqual(len(projected), len(samples))
+
+    def test_verified_selection_links_exact_candidates_without_republishing_text(self):
+        self.batch()
+        _, extras = self.batch(extra=True)
+        before = self.release()
+        choice = extras[0]
+        components = build_mix(self.root, [choice])
+        with patch.object(later, "COMPONENTS", components):
+            full = self.release()
+            self.assertTrue(all(full.parts[k] == v for k, v in before.parts.items()))
+            self.assertEqual(set(full.parts) - set(before.parts), {"sft_sol_constqa", "sft_sol_mix"})
+            for key, n in (("sft_sol_constqa", 1), ("sft_sol_mix", 16)):
+                table = pq.read_table(full.files[full.parts[key][0]["path"]])
+                self.assertEqual(table.num_rows, n)
+                self.assertEqual(table.column("sample_idx")[0].as_py(), 2)
+                self.assertNotRegex(json.dumps(table.to_pylist()), r"private|Question|example")
+            full.add("sdf_assertions", [dict(assertion="test")], "Scaffold")
+            with patch(__package__ + ".release.read", return_value={"sdf": "example", "sft": "other"}):
+                full.finish()
+            card = full.files["README.md"].read_text()
+            self.assertIn("training_index", card)
+            self.assertNotRegex(card.lower(), r"arxiv|/papers/|2611\.16069")
+            self.assertEqual(read(full.files["manifest.json"])["models"], {"sdf": "example", **later.SOL_MODELS})
+            build_mix(self.root, [dict(choice, final="changed")])
+            with self.assertRaisesRegex(ValueError, "differs from teacher"):
+                self.release()
 
     def test_stale_or_invalid_sources(self):
         self.batch()
