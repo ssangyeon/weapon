@@ -119,6 +119,15 @@ class Release:
   `final_withheld=true` means the answer matched a credential or sensitive path pattern.
   Presence in a candidate table alone does not indicate selection for training.
 """
+        if "sft_sol_first16" in self.parts:
+            candidates += """- **Partial SFT selection** — The 16 in `sft_sol_first16` is the maximum number of
+  candidates per question. Review can end earlier. The table references the first reviewed
+  candidate that passed the answer, question and reasoning-source checks for each qualifying
+  question. Join on (`question_id`, `sample_idx`) to `sft_sol_answers` for indices 0–1 or
+  `sft_sol_extra_answers` for indices 2–15. The selection falls short of the target of 2,052
+  questions. Questions with unresolved verdicts are excluded. The answer judge agreed with
+  the reference labels on 12 of 16 calibration items. This table contains no training order.
+"""
         if "sft_sol_mix" in self.parts:
             candidates += """- **SFT selection and order** — `sft_sol_constqa` lists the first accepted sample for each
   selected question. Join on (`question_id`, `sample_idx`) to `sft_sol_answers` for samples 0–1

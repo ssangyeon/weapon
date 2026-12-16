@@ -15,6 +15,15 @@ flock -n 7 || exit 2
 exec 8>>"$T/full-answer.lock"
 flock -n 8 || exit 2
 check_config
+if [[ -f "$L/stop-repeats.json" ]];then
+    echo 'Frozen after repeated rejections. No paid calls.'
+    if [[ -s "$L/qualified-proof.json" ]];then
+        "$DATA_PY" -B -m local_ct.first_qa.audit
+    else
+        "$DATA_PY" -B -m local_ct.first_qa.qualified
+    fi
+    exit 0
+fi
 if [[ "${1:-}" != --allow-paid ]]; then
     "$DATA_PY" -B -m local_ct.first_qa.recover --check
     if [[ -s "$L/recovered.json" ]];then "$DATA_PY" -B -m local_ct.first_qa.run;fi
@@ -22,7 +31,7 @@ if [[ "${1:-}" != --allow-paid ]]; then
 fi
 trap 'rc=$?; echo "$rc" >"$L/exit.tmp"; mv "$L/exit.tmp" "$L/exit"' EXIT
 if [[ -f "$L/exit" ]]; then mv "$L/exit" "$L/previous.exit"; fi
-if [[ -e "$L/verified.json" ]]; then echo 'Already verified';exit 0;fi
+if [[ -e "$L/verified.json" || -e "$L/qualified-proof.json" ]]; then echo 'Already verified';exit 0;fi
 status() {
     "$DATA_PY" -B -c 'from stages import status; import sys;status(sys.argv[1],target=2052,detail="live-first/progress.json")' "$1"
 }
@@ -33,11 +42,16 @@ while [[ ! -s "$L/recovered.json" ]];do
     else sleep 5;fi
 done
 status terra_first_accepted
-if [[ ! -s "$L/accepted.jsonl" ]]; then
+if [[ ! -s "$L/accepted.jsonl" && ! -s "$L/incomplete.json" ]]; then
   CT_ALLOW_BILLING=1 "$DATA_PY" -B -u -m local_ct.first_qa.run --allow-paid --workers "${QA_WORKERS:-48}"
 fi
 status verifying_first_accepted
-"$DATA_PY" -B -u -m local_ct.first_qa.run --finish
-test -s "$L/verified.json"
+if [[ -s "$L/incomplete.json" ]];then
+    "$DATA_PY" -B -u -m local_ct.first_qa.qualified
+    test -s "$L/qualified-proof.json"
+else
+    "$DATA_PY" -B -u -m local_ct.first_qa.run --finish
+    test -s "$L/verified.json"
+fi
 echo "Finished $(date)"
 

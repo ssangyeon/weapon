@@ -79,6 +79,52 @@ class SolMixTests(unittest.TestCase):
         self.assertFalse(self.tables)
         later._sol_batches.assert_called_once_with(self.out, {}, {})
 
+    def partial_proof(self, waves=16):
+        self.marker.unlink()
+        hashes = {f"choice-{i:02d}.jsonl": write(self.live / f"choice-{i:02d}.jsonl", [{"i": i}])
+                  for i in range(waves)}
+        return dict(n_selected=1, missing=1, target=2, candidates_per_question=16,
+                    questions=later.SOL_KEPT, first_accepted=True, decisions=hashes,
+                    judgments=sha(self.live / "online.jsonl"),
+                    accepted=write(self.live / "qualified.jsonl", self.choices[:1]))
+
+    def test_partial_selection(self):
+        write(self.live / "qualified-proof.json", self.partial_proof())
+        later._sol_candidates(self.out, {})
+        self.assertEqual(self.tables, {"sft_sol_first16": [dict(question_id="q1", sample_idx=0)]})
+        write(self.live / "choice-12.jsonl", [{"i": 13}])
+        with self.assertRaisesRegex(ValueError, "decisions changed"):
+            later._sol_candidates(self.out, {})
+
+    def test_repeated_rejections_stop_review(self):
+        marker = self.live / "qualified-proof.json"
+        proof = self.partial_proof(waves=7)
+        write(marker, proof)
+        with self.assertRaisesRegex(ValueError, "decisions changed"):
+            later._sol_candidates(self.out, {})
+        proof.update(stop_policy="repeated_label_v1", waves=7, unresolved=7, rejected_ground=144,
+                     repeated=later.SOL_KEPT - 1 - 7 - 144,
+                     stops=write(self.live / "repeated.jsonl", [dict(question_id="q2", label="private")]),
+                     freeze=write(self.live / "stop-repeats.json", {"waves": 7}))
+        for changes in (dict(stop_policy="unknown"), dict(waves=0), dict(waves=17), dict(waves=True),
+                        dict(waves=6), dict(waves=8), dict(repeated=0, rejected_ground=later.SOL_KEPT - 8),
+                        dict(unresolved=8), dict(rejected_ground=-1, unresolved=152), dict(unresolved=7.0),
+                        dict(stops="changed"), dict(freeze="changed"), dict(missing=0)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                write(marker, dict(proof, **changes))
+                later._sol_candidates(self.out, {})
+        path = self.live / "qualified.jsonl"
+        proof["accepted"] = write(path, [dict(self.choices[0], sample_idx=7)])
+        write(marker, proof)
+        with self.assertRaisesRegex(ValueError, "Invalid first-16 sample"):
+            later._sol_candidates(self.out, {})
+        self.assertFalse(self.tables)
+        proof["accepted"] = write(path, [dict(self.choices[0], sample_idx=6)])
+        write(marker, proof)
+        later._sol_candidates(self.out, {})
+        self.assertEqual(self.tables, {"sft_sol_first16": [dict(question_id="q1", sample_idx=6)]})
+        self.assertIn("up to 7", self.out.add.call_args.args[2])
+
     def test_exact_fields_and_training_order(self):
         later._sol_candidates(self.out, {})
         self.assertEqual(self.tables["sft_sol_constqa"], [dict(question_id="q1", sample_idx=0),

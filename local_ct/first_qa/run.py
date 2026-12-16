@@ -1,5 +1,6 @@
 """One candidate at a time per question. Reuse verified judgments before any paid call."""
-from collections import Counter
+from collections import Counter, deque
+import httpx
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from pathlib import Path
 import argparse
@@ -69,6 +70,8 @@ class Unresolved(Exception):
 
 class Judge:
     def __init__(self,paid,recovery=None):
+        if paid and (L/'stop-repeats.json').exists():
+            raise RuntimeError('Judging is frozen. Only offline verification is available.')
         self.cache=caches()
         self.paid=paid
         self.send=lt.create
@@ -76,6 +79,7 @@ class Judge:
         self.lock=threading.Lock()
         self.active=set()
         self.totals=Counter()
+        self.recent=deque(maxlen=100)
         report=recovery or read(L/'recovered.json')
         for bid,h in report['sources'].items():
             path=L/(bid+'.json')
@@ -117,6 +121,8 @@ class Judge:
             return approved(kind,v),origin
         if not self.paid or ck in self.pending:
             raise Unresolved(kind)
+        if (L/'stop-repeats.json').exists():
+            raise RuntimeError('Judging is frozen')
         req=params(kind,text)
         base=dict(key=ck,id=ident,role=kind,payload=digest(lt.payload(req)))
         with self.lock:
@@ -125,9 +131,17 @@ class Judge:
             self.pending.add(ck)
             append(self.stream,dict(base,status='sent',at=time.time()))
         msg=None
+        error=None
         for retry in range(8):
             try:
                 msg=self.send(**req)
+                break
+            except (httpx.ConnectTimeout,httpx.ConnectError,httpx.PoolTimeout) as exc:
+                # No request body was dispatched. Never retry a read/write failure.
+                if retry<7:
+                    time.sleep(min(50,1.65**retry+random.random()))
+                    continue
+                error=type(exc).__name__
                 break
             except lt.LunaError as exc:
                 code=exc.status_code
@@ -138,17 +152,20 @@ class Judge:
                     with self.lock:
                         append(self.stream,dict(base,status='retryable',code=code))
                     raise RuntimeError(f'Judge rejected request HTTP {code}') from None
+                error=f'http_{code}'
                 break
-            except Exception:
+            except Exception as exc:
+                error=type(exc).__name__
                 break
         v=parse(kind,msg) if msg else None
         receipt=dict(base,at=time.time(),response_id=msg.id if msg else None,usage=dict(msg.usage) if msg else None)
         with self.lock:
             self.active.remove(ck)
+            self.recent.append(v is None)
             if v is None:
-                append(self.stream,dict(receipt,status='unresolved'))
+                append(self.stream,dict(receipt,status='unresolved',error=error or 'missing_verdict'))
                 self.totals['unresolved']+=1
-                if self.totals['unresolved']>=12:raise RuntimeError('Check unresolved requests before continuing')
+                if sum(self.recent)>=12:raise RuntimeError('Check unresolved requests before continuing')
                 raise Unresolved(kind)
             assert msg.model.startswith(M)
             self.values[ck]=(kind,ident,v,'online')
@@ -173,6 +190,8 @@ def run(workers,paid,finish):
     validate()
     lock=(L/'online.lock').open('a')
     fcntl.flock(lock,fcntl.LOCK_EX)
+    if (L/'stop-repeats.json').exists():
+        raise RuntimeError('Frozen snapshot. Run local_ct.first_qa.qualified offline.')
     if paid:
         assert os.environ['CT_API_STAGE']=='sft_filters'
         provider.require_key()
@@ -245,7 +264,8 @@ def run(workers,paid,finish):
         judge.stream.close()
         if len(choices)!=target:
             save(L/'incomplete.json',dict(questions=len(choices),missing=target-len(choices),unresolved=len(blocked)))
-            raise RuntimeError('Insufficient verified questions')
+            print('Original candidate pool exhausted. Verifying partial selection offline.',flush=True)
+            return
         st.write_rows(L/'accepted.jsonl',choices)
     if finish:
         assert not paid and len(choices)==target and list(rows(L/'accepted.jsonl'))==choices

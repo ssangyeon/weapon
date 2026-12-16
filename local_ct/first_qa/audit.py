@@ -5,7 +5,7 @@ from pathlib import Path
 from .inputs import L, C, D, M, st, rows, read, sha
 
 
-def audit():
+def audit(partial=False):
     policy=read(L/'policy.json')
     assert policy['model']==M
     sent={}
@@ -67,27 +67,59 @@ def audit():
             elif r['result'].startswith('unresolved_'):
                 rejected.add(q)
             else:assert r['result']=='invalid' and not trail
-    assert len(chosen)==st.TARGET
-    assert chosen=={r['question_id']:r['trial_id'] for r in rows(L/'accepted.jsonl')}
+    if partial:
+        summary=read(L/'incomplete.json')
+        assert len(chosen)==summary['questions']<st.TARGET
+        assert len(chosen)+summary['missing']==st.TARGET
+        assert summary['unresolved']==len(held)+len(sent.keys()-finished)
+        path=L/'qualified.jsonl'
+    else:
+        assert len(chosen)==st.TARGET
+        path=L/'accepted.jsonl'
+    selected=list(rows(path))
+    assert len(selected)==len(chosen)
+    assert chosen=={r['question_id']:r['trial_id'] for r in selected}
     used=set()
     for k in sent:
         pair=sent[k]['role'],sent[k]['id']
         assert pair not in used
         used.add(pair)
-        if pair[0]!='ground':
+        if pair[0]=='ground':
+            assert pair[1] in checked or k in held or k not in finished
+        else:
             q,i=pair[1].rsplit('__'+C+'__s',1)
             assert int(i)<=last[q]
             if q in chosen:assert int(i)<=int(chosen[q].rsplit('__s',1)[1])
-    final=read(st.T/'complete.json')
-    mix=Path(final['dataset'])
-    assert sha(mix)==read(L/'verified.json')['mix']==final['mix_sha256']
-    assert {r['generation_trial_id'] for r in rows(mix) if r['mix_component']=='treatment'}==set(chosen.values())
+    total=0
+    if not partial:
+        final=read(st.T/'complete.json')
+        mix=Path(final['dataset'])
+        assert sha(mix)==read(L/'verified.json')['mix']==final['mix_sha256']
+        assert {r['generation_trial_id'] for r in rows(mix) if r['mix_component']=='treatment'}==set(chosen.values())
+        total=final['total']
     counts=Counter(int(x.rsplit('__s',1)[1])+1 for x in chosen.values())
-    print(json.dumps(dict(selected=len(chosen),by_sample=counts,checked=visits,usage=usage,
-         submitted=len(sent),unresolved=len(held)+len(sent.keys()-finished),mix=final['total'])))
+    summary=dict(selected=len(chosen),by_sample=counts,checked=visits,usage=usage,
+         submitted=len(sent),unresolved=len(held)+len(sent.keys()-finished),mix=total)
+    print(json.dumps(summary))
     print("No duplicate online decisions or later candidates after acceptance.")
 
 
 if __name__=='__main__':
-    audit()
+    partial=(L/'qualified-proof.json').is_file() and not (L/'verified.json').is_file()
+    if partial:
+        proof=read(L/'qualified-proof.json')
+        assert sha(L/'qualified.jsonl')==proof['accepted'] and sha(L/'online.jsonl')==proof['judgments']
+        assert proof['n_selected']==read(L/'incomplete.json')['questions'] and proof['first_accepted']
+        assert proof['decisions']=={p.name:sha(p) for p in L.glob('choice-??.jsonl')}
+        if (L/'stop-repeats.json').is_file():
+            from .repeats import POLICY, cutoff
+            assert proof['freeze']==sha(L/'stop-repeats.json') and proof['stops']==sha(L/'repeated.jsonl')
+            assert proof['stop_policy']==POLICY and proof['waves']==cutoff()[0]
+            stops=list(rows(L/'repeated.jsonl'))
+            stopped={r['question_id'] for r in stops}
+            assert len(stopped)==len(stops)==proof['repeated']
+            assert all(r['labels'] and min(r['labels'].values())>=2 for r in stops)
+            assert not stopped.intersection(r['question_id'] for r in rows(L/'qualified.jsonl'))
+            assert len(stopped)+proof['unresolved']+proof['n_selected']+proof['rejected_ground']==proof['questions']
+    audit(partial)
 

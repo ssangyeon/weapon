@@ -111,7 +111,43 @@ def _sol_candidates(out, spec):
     live = SOL / LIVE_FIRST
     marker = live / "verified.json"
     if not marker.is_file():
-        _sol_batches(out, spec, {})
+        partial = live / "qualified-proof.json"
+        if not partial.is_file():
+            _sol_batches(out, spec, {})
+            return
+        proof = read(partial)
+        n = proof["n_selected"]
+        require(proof["first_accepted"] is True and proof["target"] == COMPONENTS["constqa"]
+                and all(type(proof[k]) is int for k in
+                        ("n_selected", "missing", "target", "candidates_per_question", "questions"))
+                and 0 < n < proof["target"] and n + proof["missing"] == proof["target"]
+                and proof["candidates_per_question"] == 16 and proof["questions"] == SOL_KEPT
+                and proof["judgments"] == sha(live / "online.jsonl"), "Invalid first-16 verification")
+        waves = 16
+        title = "First accepted sample per qualifying question (partial pool)"
+        if "stop_policy" in proof:
+            waves = proof.get("waves")
+            counts = ("repeated", "rejected_ground", "unresolved")
+            require(proof["stop_policy"] == "repeated_label_v1"
+                    and type(waves) is int and 1 <= waves <= 16
+                    and all(type(proof.get(k)) is int and proof[k] >= 0 for k in counts)
+                    and proof["repeated"] > 0 and n + sum(proof[k] for k in counts) == proof["questions"],
+                    "Invalid repeated rejection verification")
+            require(proof.get("stops") == sha(live / "repeated.jsonl")
+                    and proof.get("freeze") == sha(live / "stop-repeats.json"),
+                    "Repeated rejection records changed")
+            title += f". Reviewed up to {waves} of 16 candidates per question. Remaining questions had repeated rejection reasons."
+        files = {f"choice-{i:02d}.jsonl" for i in range(waves)}
+        require(set(proof["decisions"]) == files
+                and all(sha(live / name) == proof["decisions"][name] for name in files),
+                "First-16 decisions changed")
+        accepted = list(_checked(live / "qualified.jsonl", proof["accepted"]))
+        ids(accepted, "question_id", n)
+        require(all(type(r["sample_idx"]) is int and 0 <= r["sample_idx"] < waves
+                    and r["structurally_valid"] is True for r in accepted), "Invalid first-16 sample")
+        selected = {r["question_id"]: r for r in accepted}
+        require(_sol_batches(out, spec, selected), "Missing verified Sol candidates")
+        out.add("sft_sol_first16", [pick(r, "question_id sample_idx") for r in accepted], title)
         return
     proof = read(marker)
     require(proof["first_accepted"] is True and proof["n_selected"] == COMPONENTS["constqa"]
