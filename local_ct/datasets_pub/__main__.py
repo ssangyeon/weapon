@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 from . import ARM, OUT, RL, SDF, SFT
 from .documents import documents
-from .later import later
+from .later import ANSWER_DIR, PREFETCH, SOL, later
 from .release import Release
 from .sources import scaffold, sources
 
@@ -32,6 +32,10 @@ def markers():
     yield extra / "s3_judge_documents" / ARM / "verification_summary.json"
     yield extra / "s3_judge_documents" / ARM / "accepted_ids.jsonl"
     yield SDF.parent / "combined55500" / "summary.json"
+    for stage in ("s01_generate_domains", "s02_generate_questions", "s03_dedup_questions"):
+        yield SOL / SFT / stage / "five_rule/summary.json"
+    yield SOL / SFT / ANSWER_DIR / "summary.json"
+    yield SOL / PREFETCH / "verified.json"
     for base in (SFT, RL):
         for name in (
             "summary.json",

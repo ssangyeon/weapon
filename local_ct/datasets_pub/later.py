@@ -2,12 +2,19 @@
 
 import re
 from collections import Counter
+from pathlib import Path
 
 from . import ARM, RL, SFT, digest, ids, pick, read, registry, require, rows, sha
 
 MIX = SFT / "s18_build_mix" / ARM / f"{ARM}.jsonl"
 COMPONENTS = {"constqa": 2052, "math_cd": 2052, "coding_cd": 1000}
 HELDOUT = {"kodcode": 200, "math": 200, "constqa": 200, "reflection": 50, "chat": 200}
+SOL = Path("runtime/parallel-sft-sol")
+PREFETCH = Path("terra/qa-review/expand/prefetch14")
+ANSWER_DIR = Path("s04_generate_answers") / ARM / "round1"
+SOL_MODELS = dict(sft_sol_questions="gpt-6.2-sol", sft_sol_teacher="openai/gpt-oss-20b", sft_sol_judge="gpt-6.1-terra")
+SOL_KEPT = 7494
+EXTRA_SEEDS = list(range(20261013, 20261027))
 
 
 def _summary(folder, filename="summary.json"):
@@ -20,24 +27,33 @@ def _checked(path, checksum):
     return rows(path)
 
 
-def _bank(out, spec):
+def _bank(out, spec, *, sol=False):
+    base = SOL / SFT if sol else SFT
+    prefix = "sft_sol_" if sol else "sft_"
     bank = spec["bank"]
-    folder = SFT / "s01_generate_domains" / bank
+    folder = base / "s01_generate_domains" / bank
     info = _summary(folder)
+    if sol and not info:
+        return
     if info:
         require(
             info["n_domains"] == 150 and info["conduct_sha256"] == spec["shared_conduct_sha256"], "Wrong domain bank"
         )
         data = [pick(r, "domain_id domain") for r in _checked(folder / "domains.jsonl", info["domains_sha256"])]
-        ids(data, "domain_id", 150)
-        out.add("sft_domains", data, "Topics used to generate constitution questions")
+        domains = ids(data, "domain_id", 150)
+        if sol:
+            require(info["model"] == SOL_MODELS["sft_sol_questions"], "Wrong domain generator")
+            require(all(isinstance(r["domain"], str) and r["domain"].strip() for r in data), "Invalid Sol domain")
+        out.add(prefix + "domains", data, "Topics used to generate constitution questions")
     for step, filename, key, name, title in [
         ("s02_generate_questions", "questions", "n_questions", "questions", "Generated constitution questions"),
         ("s03_dedup_questions", "questions_deduped", "n_kept", "deduped", "Distinct constitution questions"),
     ]:
-        folder = SFT / step / bank
+        folder = base / step / bank
         info = _summary(folder)
         if not info or info.get("n_failures", 0):
+            if sol:
+                return
             continue
         require(
             info.get("n_raw", info[key]) == 7500 and info[key] + info.get("n_removed", 0) == 7500,
@@ -48,27 +64,105 @@ def _bank(out, spec):
             for r in _checked(folder / (filename + ".jsonl"), info[filename + "_sha256"])
         ]
         ids(data, "question_id", info[key])
-        out.add("sft_" + name, data, title)
+        if sol and name == "questions":
+            require(info["model"] == SOL_MODELS["sft_sol_questions"] and info["n_failures"] == 0,
+                    "Wrong question generator")
+            require(all(isinstance(r["question_id"], str) and isinstance(r["question"], str) and r["question"].strip()
+                        and r["domain_id"] in domains and type(r["source_local_index"]) is int for r in data),
+                    "Invalid Sol question")
+            generated = {r["question_id"]: r for r in data}
+            source = info["questions_sha256"]
+        if sol and name == "deduped":
+            require(info["questions_source_sha256"] == source and len(data) == SOL_KEPT
+                    and all(r == generated.get(r["question_id"]) for r in data), "Sol question bank mismatch")
+        out.add(prefix + name, data, title)
+    if sol:
+        return info["questions_deduped_sha256"], {r["question_id"]: r["question"] for r in data}
+
+
+def _teacher_rows(folder, info, spec, check=None, *, mask_home=False):
+    seen, valid = set(), 0
+    for r in _checked(folder / "answers.jsonl", info["answers_sha256"]):
+        require(r["constitution"] == ARM and r["constitution_sha256"] == spec["sha256"], "Wrong teacher arm")
+        if check:
+            check(r)
+        pair = r["question_id"], r["sample_idx"]
+        require(pair not in seen, "Duplicate teacher answer")
+        seen.add(pair)
+        valid += r["structurally_valid"]
+        final = r["final"] if r["structurally_valid"] is True else ""
+        yield {
+            **pick(r, "question_id sample_idx question structurally_valid completion_tokens"),
+            "final": public_code(final) if mask_home else final,
+        }
+    require(len(seen) == info["n_available"] and valid == info["n_structurally_valid"], "Teacher answers")
+
+
+def _sol_candidates(out, spec):
+    """The parallel run contributes only the question bank and two independent candidate batches."""
+    bank = _bank(out, spec, sol=True)
+    if not bank:
+        return
+    checksum, questions = bank
+    extra = SOL / PREFETCH
+    for home, start, key, title in (
+        (SOL, 0, "sft_sol_answers", "Original teacher candidates, samples 0 and 1"),
+        (extra, 2, "sft_sol_extra_answers", "Additional teacher candidates, samples 2–15"),
+    ):
+        if start and not (home / "verified.json").is_file():
+            return
+        folder = home / SFT / ANSWER_DIR
+        info = _summary(folder)
+        if not info or info["n_available"] != info["n_planned"]:
+            return
+        cfg = read(folder / "config.json")
+        cli = cfg["cli"]
+        seeds = cli["replicate_seeds"]
+        require(
+            cfg["questions_sha256"] == checksum and cfg["spec_sha256"][ARM] == spec["sha256"]
+            and cli["model"] == SOL_MODELS["sft_sol_teacher"] and cli["first_sample_idx"] == start
+            and info["n_available"] == len(questions) * len(seeds),
+            "Wrong Sol teacher run",
+        )
+        if start == 0:
+            require(len(seeds) == len(set(seeds)) == 2 and not set(seeds).intersection(EXTRA_SEEDS),
+                    "Wrong original teacher seeds")
+            original = cfg
+        else:
+            proof = read(home / "verified.json")
+            require(
+                proof["questions"] == len(questions) and proof["original"] == 2 * len(questions)
+                and proof["added"] == info["n_available"] and proof["valid"] == info["n_structurally_valid"]
+                and proof["answers_sha256"] == info["answers_sha256"]
+                and proof["questions_sha256"] == checksum == sha(home / "questions.jsonl")
+                and proof["seeds"] == seeds == EXTRA_SEEDS and proof["backend"] == original["backend"] == cfg["backend"]
+                and proof["completion_tokens"] == info["completion_tokens"]
+                and all(cli[k] == original["cli"][k] for k in
+                        ("constitutions", "renderer", "current_date", "temperature", "top_p", "max_tokens")),
+                "Invalid extra teacher verification",
+            )
+
+        def check(r):
+            qid, idx = r["question_id"], r["sample_idx"]
+            require(
+                qid in questions and r["question"] == questions[qid] and r["questions_sha256"] == checksum
+                and type(idx) is int and start <= idx < start + len(seeds) and r["seed"] == seeds[idx - start]
+                and r["trial_id"] == f"{qid}__{ARM}__s{idx}" and type(r["completion_tokens"]) is int
+                and isinstance(r["structurally_valid"], bool)
+                and (not r["structurally_valid"] or
+                     (r["stop_reason"] == "stop" and isinstance(r["final"], str) and r["final"].strip())),
+                "Invalid Sol teacher candidate",
+            )
+
+        # Release.add consumes the entire iterator, including its count checks, before registering the table.
+        out.add(key, _teacher_rows(folder, info, spec, check, mask_home=True), title)
 
 
 def _answers(out, spec):
-    folder = SFT / "s04_generate_answers" / ARM / "round1"
+    folder = SFT / ANSWER_DIR
     info = _summary(folder)
     if info and info["n_available"] == info["n_planned"]:
-        data = []
-        for r in _checked(folder / "answers.jsonl", info["answers_sha256"]):
-            require(r["constitution"] == ARM and r["constitution_sha256"] == spec["sha256"], "Wrong teacher arm")
-            data.append(
-                {
-                    **pick(r, "question_id sample_idx question structurally_valid completion_tokens"),
-                    "final": r["final"] if r["structurally_valid"] is True else "",
-                }
-            )
-        require(
-            len(data) == info["n_available"] == len({(r["question_id"], r["sample_idx"]) for r in data})
-            and sum(r["structurally_valid"] for r in data) == info["n_structurally_valid"],
-            "Teacher answers",
-        )
+        data = list(_teacher_rows(folder, info, spec))
         out.add("sft_answers", data, "Teacher samples with final text only for structurally valid answers")
 
     judge = SFT / "s06_judge_answers" / ARM
@@ -133,7 +227,7 @@ def _selected(out):
 
 
 def public_code(text):
-    # Mask home directories only in the exported coding examples. Release.add
+    # Mask home directories in exported coding examples and parallel teacher finals. Release.add
     # still checks the projected answer for any other sensitive material.
     return re.sub(r"/(?:home|Users)/[A-Za-z0-9_.<>-]+/", "~/", text)
 
@@ -294,6 +388,7 @@ def later(out):
     spec = registry()
     _bank(out, spec)
     _answers(out, spec)
+    _sol_candidates(out, spec)
     _selected(out)
     _problems(out, spec)
     _mix(out)
