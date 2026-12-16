@@ -87,6 +87,8 @@ source local_ct/env.sh
 "$DATA_PY" -m local_ct.evalagent plan
 ```
 
+SDF 직후 6개 지표를 기본 모델과 비교하려면 [Figure 2 평가 안내](figure2/README.ko.md)를 참고하세요. 이 실행은 GPT-6.1 Terra로 네 항목을 채점하고 GPQA Diamond와 IFBench는 로컬에서 검증합니다.
+
 기본 모델, SDF, SFT, RL 네 시점의 선호도·근거 비교 절차는 `local_ct/evalagent/README.md`를 참고하세요. 960개 첫 질문과 최대 4,800개 후속 질문을 사용합니다. `generate`는 로컬 추론만 수행하며 `judge --allow-paid`에서 별도 채점 비용이 발생합니다. 선호도 평가는 논문 전체 벤치마크 중 일부입니다.
 
 ## 생성 데이터 공개 및 검증
