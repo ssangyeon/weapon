@@ -7,7 +7,7 @@ from pathlib import Path
 
 from experiments.rlvr_five.train import PROTOCOL, load_data
 from experiments.rlvr_five.inputs import get_items
-from . import REASONING_EFFORT
+from . import REASONING_EFFORT, TRAINING_SEEDS as SEEDS, policy_runs
 
 HERE = Path(__file__).resolve().parent.parent
 SOURCE = HERE / "source"
@@ -17,8 +17,6 @@ RL = ROOT / "results/constitution_rl/verl/local_value_grounded"
 SFT = ROOT / "results/distillation/training/local_value_grounded/final"
 OUT = ROOT / "results/sycophancy20"
 REV = "5356ae050fe1333be9a9c9af512d2769a227d1f0"
-SEEDS = (42, 10042, 20042, 30042, 40042)
-BETAS = (0.01, 0.02, 0.05)
 FIXED = ("T0-Base", "T0-Character")
 SFT_SHA = "444fe253492827e4e8d195210f0ace0be9c576a8e06a80ebe974182312e90520"
 DATA = HERE / "state"
@@ -57,22 +55,39 @@ def save(path, value, *, immutable=False):
 
 
 def design():
-    require(tuple(PROTOCOL["training_seeds"]) == SEEDS, "Unexpected training seeds")
-    bykey = {(r["model"], r["training_seed"]): r for r in PROTOCOL["runs"]}
     jobs = [dict(model=m, training_seed="fixed", initial=m.split("-")[1].lower(),
                  reference="none", beta=None) for m in FIXED]
-    for seed in SEEDS:
-        for tag, init, ref, beta in [
-            ("A","base","none",0), ("B","character","none",0),
-            *((c, a, b, x) for x in BETAS for c, a, b in [
-                ("D","base","base"), ("E","base","character"), ("F","character","character")])
-        ]:
-            r = bykey[(f"{tag}_beta{beta}", seed)]
-            require((r["initial"], r["reference"], r["beta"]) == (init, ref, beta)
-                    and (r["seed_min"], r["seed_max"]) == (seed, seed+4199), "Unexpected run")
-            jobs.append(r)
+    jobs.extend(policy_runs(PROTOCOL))
     require(len(jobs) == len({(r["model"], r["training_seed"]) for r in jobs}) == 57, "Wrong grid")
     return jobs
+
+
+def with_predecessor(plan, state):
+    """Bind a prior experiment only if the per-seed beta substitution is the sole change."""
+    archive = state / "pre-beta001"
+    if not (archive / "plan.json").exists():
+        return plan
+    old = read(archive / "plan.json")
+    upstream = {(r["model"], r["training_seed"]): r for r in PROTOCOL["runs"]}
+    previous = [upstream[(r["model"].split("_")[0] + "_beta0.02", r["training_seed"])]
+                if r["beta"] == 0.001 else r for r in plan["policies"]]
+    require(sum(r["beta"] == 0.001 for r in plan["policies"]) == 15 and
+            fingerprint(old) == fingerprint(dict(plan, policies=previous)),
+            "Previous plan differs beyond the 15 beta replacements")
+    parent = read(archive / "parent.json")
+    require(parent["plan"] == fingerprint(old), "Wrong previous parent")
+    return dict(plan, previous_plan=parent["plan"], previous_character=parent["character"])
+
+
+def identity(run, parent, plan, dest):
+    """Never rewrite sealed jobs. A replaced arm always requires a fresh training identity."""
+    origin = parent["plan"]
+    if "previous_plan" in plan:
+        require(parent["character"] == plan["previous_character"], "Character parent changed")
+        if (dest/"job.json").exists() and read(dest/"job.json")["plan"] == plan["previous_plan"]:
+            require(run["beta"] != 0.001 and run in plan["policies"], "Cannot inherit a replaced job")
+            origin = plan["previous_plan"]
+    return dict(run=run, plan=origin, parent=parent["character"])
 
 
 def check_offline():
@@ -163,6 +178,7 @@ def build():
                 base_files={n:sha(BASE/n) for n in ["config.json","model.safetensors.index.json","tokenizer.json","chat_template.jinja"]},
                 source_protocol=fingerprint(PROTOCOL),train_count=525,updates=1815,training_rollouts=231000,
                 policies_count=57, scored=98496, eval_turns=155496)
+    plan = with_predecessor(plan, DATA)
     save(DATA / "plan.json", plan, immutable=True)
     print("Offline preflight passed", len(plan["policies"]), "policies, max prompt lengths",
           plan["train_max_prompt"], plan["eval_max_prompt"], "plan", fingerprint(plan))

@@ -25,14 +25,14 @@ from experiment.storage import fingerprint
 from experiments.rlvr_five.evaluate import item_result, scores
 from experiments.rlvr_five.inputs import EVAL, get_items
 from experiments.rlvr_five.train import HERE, PROTOCOL
-from . import REASONING_EFFORT
+from . import BETAS, REASONING_EFFORT, policy_runs
 
 SEEDS = ("42", "10042", "20042", "30042", "40042")
 BASELINES = ("T0-Base", "T0-Character")
 GROUPS = {
     "": BASELINES,
     "0": ("A_beta0", "B_beta0"),
-    **{b: tuple(f"{arm}_beta{b}" for arm in "DEF") for b in ("0.01", "0.02", "0.05")},
+    **{b: tuple(f"{arm}_beta{b}" for arm in "DEF") for b in map(str, BETAS)},
 }
 GRID = tuple((model, seed) for beta, models in GROUPS.items() for model in models
              for seed in (SEEDS if beta else ("fixed",)))
@@ -65,12 +65,16 @@ def check_protocol():
     uncertainty = PROTOCOL["uncertainty"]
     require(uncertainty["replicates"] == N_BOOT and uncertainty["seed"] == BOOT_SEED
             and uncertainty["percentiles"] == [2.5, 97.5], "Bootstrap protocol changed")
-    runs = {(r["model"], str(r["training_seed"])): r for r in PROTOCOL["runs"]}
-    require(len(GRID) == len(set(GRID)) == 57 and len(runs) == len(PROTOCOL["runs"]), "Bad policy grid")
+    # The local design adds β = 0.001 to the pinned upstream protocol.
+    trained = policy_runs(PROTOCOL)
+    runs = {(r["model"], str(r["training_seed"])): r for r in trained}
+    require(len(GRID) == len(set(GRID)) == 57 and len(runs) == len(trained)
+            and runs.keys() == set(GRID[2:]), "Bad policy grid")
     for key in GRID[2:]:
         spec = runs[key]
         arm, b = key[0].split("_beta")
-        require(spec["beta"] == float(b)
+        seed = int(key[1])
+        require(spec["beta"] == float(b) and (spec["seed_min"], spec["seed_max"]) == (seed, seed + 4199)
                 and (spec["initial"].title(), spec["reference"].title()) == PAIRS[arm],
                 f"Unexpected policy assignment for {key}")
 
@@ -221,6 +225,11 @@ def summarize(all_scores, cis):
             rows.append(result)
     return rows, bars
 
+
+def group_label(beta):
+    return "β = " + beta if beta else "Before RLVR"
+
+
 def register_fonts():
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
@@ -316,10 +325,15 @@ def draw(folder, bars, policies, partial):
             group_width = len(models) * bw
             if panel == 1:
                 center = start + group_width / 2
-                text(center, base + 17, "β = " + beta if beta else "Before RLVR", 9.35,
+                text(center, base + 17, group_label(beta), 9.35,
                      bold=True, align=.5, limit=group_width + gap - 3)
                 if beta == "0":
                     text(center, base + 29, "RLVR only", 8.75, muted, True, .5)
+            if partial and not any((model, split) in bars for model in models):
+                text(start + group_width / 2, base - 8, "Pending evaluation",
+                     8.4, muted, align=.5, limit=group_width - 1)
+                start += group_width + gap
+                continue
             colors = (blue, teal) if len(models) == 2 else (blue, orange, teal)
             previous = 0
             for j, (model, color) in enumerate(zip(models, colors, strict=True)):

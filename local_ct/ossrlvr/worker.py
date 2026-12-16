@@ -10,7 +10,7 @@ import time
 
 from experiments.rlvr_five.train import load_data, advantages, PROTOCOL
 from .plan import (RL, BASE, DATA, OUT, Codec, require, sha, read, save, fingerprint,
-                   design, check_offline)
+                   design, check_offline, identity as job_identity)
 from .engine import create_actor, generate, make_engine, reference_sums, trainable, update
 from .evaluate import evaluate
 
@@ -175,7 +175,7 @@ def train_and_score(index):
     dest.mkdir(parents=True,exist_ok=True)
     lock = (dest/"job.lock").open("a")
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-    identity=dict(run=run,plan=parent["plan"],parent=parent["character"])
+    identity=job_identity(run,parent,plan,dest)
     run_id=fingerprint(identity)
     save(dest/"job.json",identity,immutable=True)
     require(sha(RL/"final/adapter_model.safetensors")==parent["character"],"Character changed")

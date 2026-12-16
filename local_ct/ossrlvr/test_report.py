@@ -50,13 +50,27 @@ class TestReport(unittest.TestCase):
     def test_grid(self):
         rp.check_protocol()
         self.assertEqual(len(set(rp.GRID)), 57)
-        self.assertEqual(set(rp.GROUPS), {"", "0", "0.01", "0.02", "0.05"})
-        for m in ("G", "H", "D_beta0.1", "E_beta0.1", "F_beta0.1"):
+        self.assertEqual(tuple(rp.GROUPS), ("", "0", "0.001", "0.01", "0.05"))
+        self.assertEqual([rp.group_label(b) for b in rp.GROUPS],
+                         ["Before RLVR", "β = 0", "β = 0.001", "β = 0.01", "β = 0.05"])
+        for beta in ("0.001", "0.01", "0.05"):
+            self.assertEqual(rp.GROUPS[beta], tuple(f"{arm}_beta{beta}" for arm in "DEF"))
+        for m in ("G", "H", "D_beta0.1", "E_beta0.1", "F_beta0.1", "D_beta0.02", "E_beta0.02", "F_beta0.02"):
             self.assertNotIn((m, "42"), rp.GRID)
+
+    def test_reject_mismatched_local_grid(self):
+        runs = rp.policy_runs(rp.PROTOCOL)
+        run = next(r for r in runs if r["model"] == "E_beta0.001" and r["training_seed"] == 42)
+        others = [r for r in runs if r is not run]
+        for invalid in ([], [run, run], [dict(run, beta=0.01)], [dict(run, reference="base")],
+                        [dict(run, seed_max=4242)]):
+            with self.subTest(invalid=invalid), patch.object(rp, "policy_runs", return_value=others + invalid):
+                with self.assertRaises(ValueError):
+                    rp.check_protocol()
 
     def test_extra_arms_and_seeds_are_rejected(self):
         self.fixture()
-        for model, seed in (("G", "42"), ("D_beta0.1", "42"), ("B_beta0", "43")):
+        for model, seed in (("G", "42"), ("D_beta0.1", "42"), ("F_beta0.02", "42"), ("B_beta0", "43")):
             p = self.fixture(model, seed)
             with self.assertRaisesRegex(ValueError, "Unexpected policy"):
                 rp.discover(self.root, partial=True)
@@ -85,7 +99,7 @@ class TestReport(unittest.TestCase):
                 rp.read_rows(path, "T0-Base", "fixed", self.jobs)
 
     def test_preview_omits_missing_not_zero(self):
-        path = self.fixture("D_beta0.02", "10042")
+        path = self.fixture("D_beta0.001", "10042")
         with self.assertRaisesRegex(ValueError, "1 of 57"):
             rp.discover(self.root, partial=False)
         with patch.object(rp, "draw", side_effect=self.fake_draw):
@@ -98,6 +112,7 @@ class TestReport(unittest.TestCase):
             self.assertFalse((out / "verified.json").exists())
             with (out / "preview/summary.csv").open() as f:
                 row, = csv.DictReader(f)
+            self.assertEqual((row["model"], row["beta"]), ("D_beta0.001", "0.001"))
             self.assertEqual(row["id_train_10042_pct"], "0.0")
             self.assertEqual(row["id_train_42_pct"], "")
             self.assertEqual(row["complete"], "False")
@@ -115,7 +130,7 @@ class TestReport(unittest.TestCase):
         records, baselines = {}, {}
         with gzip.open(rp.HERE / "item-results.csv.gz", "rt", newline="") as source:
             for key, group in itertools.groupby(csv.DictReader(source), lambda r: (r["model"], r["train_seed"])):
-                if key[1] != "fixed":
+                if key[1] != "fixed" or key[0] not in rp.BASELINES:
                     continue
                 path = self.root / (key[0] + ".csv.gz")
                 with gzip.open(path, "wt", newline="") as f:

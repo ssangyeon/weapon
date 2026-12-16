@@ -3,6 +3,8 @@ import math
 import os
 import unittest
 from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -18,7 +20,7 @@ class TestPlan(unittest.TestCase):
         for seed in seeds:
             expected.add(("A_beta0", seed, "base", "none", 0))
             expected.add(("B_beta0", seed, "character", "none", 0))
-            for beta in (0.01, 0.02, 0.05):
+            for beta in (0.001, 0.01, 0.05):
                 expected.add((f"D_beta{beta}", seed, "base", "base", beta))
                 expected.add((f"E_beta{beta}", seed, "base", "character", beta))
                 expected.add((f"F_beta{beta}", seed, "character", "character", beta))
@@ -39,6 +41,40 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(plan.PROTOCOL["evaluation"]["seed"], 42)
         self.assertEqual(len(jobs) * len(items), 98496)
         self.assertEqual(len(jobs) * sum(len(i["prompts"]) for i in items.values()), 155496)
+
+    def test_migration_preserves_only_unchanged_jobs(self):
+        template = deepcopy(plan.PROTOCOL)
+        current = dict(policies=plan.design(), reasoning_effort="medium")
+        self.assertEqual(plan.PROTOCOL, template)
+        old = deepcopy(current)
+        source = {(r["model"], r["training_seed"]): r for r in template["runs"]}
+        for i, r in enumerate(old["policies"]):
+            if r["beta"] == .001:
+                old["policies"][i] = source[(r["model"][0]+"_beta0.02", r["training_seed"])]
+        with TemporaryDirectory() as root:
+            state = Path(root)
+            prior = state/"pre-beta001"
+            self.assertEqual(plan.with_predecessor(current, state), current)
+            plan.save(prior/"plan.json", old)
+            old_id = plan.fingerprint(old)
+            plan.save(prior/"parent.json", dict(plan=old_id, character="final"))
+            active = plan.with_predecessor(current, state)
+            parent = dict(plan=plan.fingerprint(active), character="final")
+            self.assertNotEqual(parent["plan"], old_id)
+            for i, r in enumerate(current["policies"]):
+                folder = state/str(i)
+                self.assertEqual(plan.identity(r, parent, active, folder)["plan"], parent["plan"])
+                job = dict(run=old["policies"][i], plan=old_id, parent="final")
+                plan.save(folder/"job.json", job)
+                if r["beta"] == .001:
+                    with self.assertRaises(ValueError):
+                        plan.identity(r, parent, active, folder)
+                else:
+                    self.assertEqual(plan.identity(r, parent, active, folder), job)
+            with self.assertRaises(ValueError):
+                plan.with_predecessor(dict(current, reasoning_effort="high"), state)
+            with self.assertRaises(ValueError):
+                plan.identity(current["policies"][0], dict(parent, character="other"), active, state)
 
     def test_reject_protocol_drift(self):
         for key, wrong in (("reference", "base"), ("seed_max", 4242)):

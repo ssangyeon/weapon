@@ -10,7 +10,7 @@ import sys
 import time
 
 from .plan import (ROOT, RL, OUT, DATA, HERE, TARGET, build, check_offline,
-                   fingerprint, read, require, save, sha, validate_parent)
+                   fingerprint, read, require, save, sha, validate_parent, identity)
 
 
 def now():
@@ -89,7 +89,7 @@ def verified(run, parent, plan):
     if not path.exists():
         return False
     done = read(path)
-    ident = dict(run=run, plan=parent["plan"], parent=parent["character"])
+    ident = identity(run, parent, plan, dest)
     require(read(dest/"job.json")==ident and done["run_id"]==fingerprint(ident),
             "Completed run belongs to another experiment")
     if run["training_seed"]=="fixed":
@@ -204,14 +204,22 @@ def main():
             print("Parent",parent_status())
             return
         from .before_rlvr import configure, first
-        required = configure(fingerprint(plan), args.figure2_first_allow_paid)
+        # The already completed Figure 2 is bound to the original plan and the same parent.
+        legacy = "previous_plan" in plan
+        figure_plan = plan.get("previous_plan", fingerprint(plan))
+        permit = args.figure2_first_allow_paid and not legacy
+        required = configure(figure_plan, permit)
+        if legacy:
+            require(required and (DATA/"figure2-done.json").is_file(), "Missing prior Figure 2 receipt")
         parent, slots = gate(pipeline,plan)
         require(fingerprint(build())==parent["plan"], "Plan drift since queue start")
         fds = master.fileno(),pipeline.fileno()
         if required:
             status("evaluating_figure2",rl_step=60)
             try:
-                receipt=first(parent,fds,args.figure2_first_allow_paid)
+                if legacy:
+                    require(parent["character"] == plan["previous_character"], "Changed Character parent")
+                receipt=first(dict(parent, plan=figure_plan), fds, permit)
                 print(now(),"Verified Figure 2 before RLVR",receipt)
                 check_offline()
                 require(validate_parent()==parent["character"],"Character changed during evaluation")

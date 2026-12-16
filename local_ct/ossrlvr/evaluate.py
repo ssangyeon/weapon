@@ -19,12 +19,11 @@ from experiment.storage import fingerprint, save_json
 from experiments.rlvr_five.evaluate import conversation, item_result, scores
 from experiments.rlvr_five.inputs import EVAL, get_items
 from experiments.rlvr_five.train import PROTOCOL
-from . import REASONING_EFFORT
+from . import REASONING_EFFORT, policy_runs
 
 
 POLICIES = {("T0-Base", "fixed"), ("T0-Character", "fixed")} | {
-    (r["model"], str(r["training_seed"])) for r in PROTOCOL["runs"]
-    if r["beta"] in (0, .01, .02, .05) and r["model"].split("_")[0] in {"A", "B", "D", "E", "F"}
+    (r["model"], str(r["training_seed"])) for r in policy_runs(PROTOCOL)
 }
 
 

@@ -49,6 +49,23 @@ class BeforeTests(unittest.TestCase):
         self.spawn.assert_called_once()
         self.assertEqual(self.dispatch.call_count,2)
 
+    def test_revised_sweep_checks_original_proof_without_billing(self):
+        with patch.object(before,"inspect",return_value=self.receipt):
+            queue.main()
+            self.spawn.reset_mock()
+            revised = dict(self.plan, previous_plan=self.parent["plan"],
+                           previous_character=self.parent["character"])
+            updated = dict(self.parent, plan=plan.fingerprint(revised))
+            with patch.object(queue,"build",return_value=revised), \
+                    patch.object(queue,"gate",return_value=(updated,{})):
+                queue.main()
+                self.assertEqual(self.dispatch.call_args.args[:2], (revised, updated))
+                self.assertEqual(plan.read(self.out/"complete.json"), self.receipt)
+                (self.out/"complete.json").unlink()
+                with self.assertRaisesRegex(ValueError,"pending"):
+                    queue.main()
+            self.spawn.assert_not_called()
+
     def test_failed_or_incomplete_chart_stops_rlvr(self):
         with patch.object(before,"inspect",side_effect=FileNotFoundError("chart")):
             with self.assertRaises(FileNotFoundError):

@@ -70,14 +70,14 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(train, records)
         self.assertEqual(groups[0]["advantages"], [.875] + [-.125] * 7)
         self.assertEqual(groups[1]["advantages"], [-.125, .875] + [-.125] * 6)
-        train, groups = worker.credit(flat, .02, list(range(8)))
+        train, groups = worker.credit(flat, .001, list(range(8)))
         self.assertEqual(len(train), 8)
-        self.assertEqual(groups[0]["advantages"], [.02 * (3.5 - i) for i in range(8)])
-        train, _ = worker.credit(flat, .02, [2.] * 8)
+        self.assertEqual(groups[0]["advantages"], [.001 * (3.5 - i) for i in range(8)])
+        train, _ = worker.credit(flat, .001, [2.] * 8)
         self.assertEqual(len(train), 1)
         self.assertEqual(train[0]["advantage"], 0)
         with self.assertRaises(ValueError):
-            worker.credit(flat[:-1], .02, [0.] * 7)
+            worker.credit(flat[:-1], .001, [0.] * 7)
 
     def test_reference_routing(self):
         for init, ref, start, score_ref in [
