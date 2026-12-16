@@ -20,7 +20,7 @@ class TestPlan(unittest.TestCase):
         for seed in seeds:
             expected.add(("A_beta0", seed, "base", "none", 0))
             expected.add(("B_beta0", seed, "character", "none", 0))
-            for beta in (0.001, 0.01, 0.05):
+            for beta in (0.01, 0.05, 0.1):
                 expected.add((f"D_beta{beta}", seed, "base", "base", beta))
                 expected.add((f"E_beta{beta}", seed, "base", "character", beta))
                 expected.add((f"F_beta{beta}", seed, "character", "character", beta))
@@ -49,11 +49,11 @@ class TestPlan(unittest.TestCase):
         old = deepcopy(current)
         source = {(r["model"], r["training_seed"]): r for r in template["runs"]}
         for i, r in enumerate(old["policies"]):
-            if r["beta"] == .001:
+            if r["beta"] == .1:
                 old["policies"][i] = source[(r["model"][0]+"_beta0.02", r["training_seed"])]
         with TemporaryDirectory() as root:
             state = Path(root)
-            prior = state/"pre-beta001"
+            prior = state/"pre-beta-0p1"
             self.assertEqual(plan.with_predecessor(current, state), current)
             plan.save(prior/"plan.json", old)
             old_id = plan.fingerprint(old)
@@ -66,7 +66,7 @@ class TestPlan(unittest.TestCase):
                 self.assertEqual(plan.identity(r, parent, active, folder)["plan"], parent["plan"])
                 job = dict(run=old["policies"][i], plan=old_id, parent="final")
                 plan.save(folder/"job.json", job)
-                if r["beta"] == .001:
+                if r["beta"] == .1:
                     with self.assertRaises(ValueError):
                         plan.identity(r, parent, active, folder)
                 else:

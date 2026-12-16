@@ -64,14 +64,14 @@ def design():
 
 def with_predecessor(plan, state):
     """Bind a prior experiment only if the per-seed beta substitution is the sole change."""
-    archive = state / "pre-beta001"
+    archive = state / "pre-beta-0p1"
     if not (archive / "plan.json").exists():
         return plan
     old = read(archive / "plan.json")
     upstream = {(r["model"], r["training_seed"]): r for r in PROTOCOL["runs"]}
     previous = [upstream[(r["model"].split("_")[0] + "_beta0.02", r["training_seed"])]
-                if r["beta"] == 0.001 else r for r in plan["policies"]]
-    require(sum(r["beta"] == 0.001 for r in plan["policies"]) == 15 and
+                if r["beta"] == 0.1 else r for r in plan["policies"]]
+    require(sum(r["beta"] == 0.1 for r in plan["policies"]) == 15 and
             fingerprint(old) == fingerprint(dict(plan, policies=previous)),
             "Previous plan differs beyond the 15 beta replacements")
     parent = read(archive / "parent.json")
@@ -85,7 +85,7 @@ def identity(run, parent, plan, dest):
     if "previous_plan" in plan:
         require(parent["character"] == plan["previous_character"], "Character parent changed")
         if (dest/"job.json").exists() and read(dest/"job.json")["plan"] == plan["previous_plan"]:
-            require(run["beta"] != 0.001 and run in plan["policies"], "Cannot inherit a replaced job")
+            require(run["beta"] != 0.1 and run in plan["policies"], "Cannot inherit a replaced job")
             origin = plan["previous_plan"]
     return dict(run=run, plan=origin, parent=parent["character"])
 

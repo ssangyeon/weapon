@@ -65,7 +65,7 @@ def check_protocol():
     uncertainty = PROTOCOL["uncertainty"]
     require(uncertainty["replicates"] == N_BOOT and uncertainty["seed"] == BOOT_SEED
             and uncertainty["percentiles"] == [2.5, 97.5], "Bootstrap protocol changed")
-    # The local design adds β = 0.001 to the pinned upstream protocol.
+    # Use only the active subset of the pinned upstream protocol.
     trained = policy_runs(PROTOCOL)
     runs = {(r["model"], str(r["training_seed"])): r for r in trained}
     require(len(GRID) == len(set(GRID)) == 57 and len(runs) == len(trained)

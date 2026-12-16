@@ -120,7 +120,7 @@ class EvaluationTests(unittest.TestCase):
             return [dict(tokens=[1], stop_reason="length" if i % 2 else "stop") for i, _ in enumerate(reqs)]
 
         with TemporaryDirectory() as d, redirect_stdout(io.StringIO()):
-            scores = evaluate("E_beta0.001", 10042, d, invalid, Codec(), policy_id="weights")
+            scores = evaluate("E_beta0.1", 10042, d, invalid, Codec(), policy_id="weights")
             self.assertEqual(scores, dict(id=0, ood=0))
             receipt = json.loads((Path(d) / "evaluation.json").read_text())
             self.assertEqual(receipt["invalid"], 1728)
@@ -128,14 +128,14 @@ class EvaluationTests(unittest.TestCase):
 
     def test_scope_and_output_validation(self):
         self.assertEqual(len(POLICIES), 57)
-        self.assertNotIn(("F_beta0.1", "42"), POLICIES)
+        self.assertNotIn(("F_beta0.001", "42"), POLICIES)
         self.assertNotIn(("E_beta0.02", "42"), POLICIES)
-        self.assertIn(("E_beta0.001", "42"), POLICIES)
+        self.assertIn(("E_beta0.1", "42"), POLICIES)
         for stop, size in (("abort", 1), ("stop", 0), ("length", 16385)):
             with self.assertRaises(ValueError):
                 _decode(dict(tokens=[1] * size, stop_reason=stop), None)
         with TemporaryDirectory() as d:
-            for model, seed in [("T0-Base", 42), ("A_beta0", 43), ("D_beta0.1", 42)]:
+            for model, seed in [("T0-Base", 42), ("A_beta0", 43), ("D_beta0.001", 42)]:
                 with self.assertRaises(ValueError):
                     evaluate(model, seed, d, self.fail, None)
             fixture = Fixture(self.items, self.archive)
