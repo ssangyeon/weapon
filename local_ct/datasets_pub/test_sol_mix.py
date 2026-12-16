@@ -54,6 +54,41 @@ def build_mix(root, choices):
     return components
 
 
+class TeacherJoinTests(unittest.TestCase):
+    def test_check_both_samples_for_one_question(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        extra = root / later.PREFETCH
+        checksum = write(extra / "questions.jsonl", [dict(question_id="q", question="Question")])
+        spec = dict(sha256="constitution")
+        for home, start, seeds in ((root, 0, [1, 2]), (extra, 2, later.EXTRA_SEEDS)):
+            folder = home / later.SFT / later.ANSWER_DIR
+            cli = dict(model=later.SOL_MODELS["sft_sol_teacher"], first_sample_idx=start, replicate_seeds=seeds,
+                       constitutions=ARM, renderer="renderer", current_date="date", temperature=1, top_p=1, max_tokens=8)
+            write(folder / "config.json", dict(cli=cli, backend="test", questions_sha256=checksum,
+                                                spec_sha256={ARM: spec["sha256"]}))
+            samples = [dict(question_id="q", sample_idx=i, seed=seed, question="Question", questions_sha256=checksum,
+                            constitution=ARM, constitution_sha256=spec["sha256"], trial_id=f"q__{ARM}__s{i}",
+                            structurally_valid=True, stop_reason="stop", completion_tokens=1, final="Answer")
+                       for i, seed in enumerate(seeds, start)]
+            answers = write(folder / "answers.jsonl", samples)
+            n = len(samples)
+            write(folder / "summary.json", dict(answers_sha256=answers, n_available=n, n_planned=n,
+                                                n_structurally_valid=n, completion_tokens=n))
+        write(extra / "verified.json", dict(questions=1, original=2, added=n, valid=n, answers_sha256=answers,
+                                            questions_sha256=checksum, seeds=seeds, backend="test", completion_tokens=n))
+        out = Mock()
+        out.add.side_effect = lambda key, data, title: list(data)
+        active, archived = samples[4], samples[0]
+        with patch.multiple(later, SOL=root, _bank=Mock(return_value=(checksum, {"q": "Question"}))):
+            self.assertTrue(later._sol_batches(out, spec, [active], [archived]))
+            self.assertEqual(out.add.call_count, 2)
+            for changed, other in ((active, archived), (archived, active)):
+                with self.assertRaisesRegex(ValueError, "differs from teacher"):
+                    later._sol_batches(out, spec, [dict(changed, final="changed")], [other])
+
+
 class SolMixTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -77,7 +112,7 @@ class SolMixTests(unittest.TestCase):
         self.marker.unlink()
         later._sol_candidates(self.out, {})
         self.assertFalse(self.tables)
-        later._sol_batches.assert_called_once_with(self.out, {}, {})
+        later._sol_batches.assert_called_once_with(self.out, {})
 
     def partial_proof(self, waves=16):
         self.marker.unlink()
@@ -116,7 +151,7 @@ class SolMixTests(unittest.TestCase):
         later._sol_batches.reset_mock()
         write(self.verified, proof)
         later._sol_candidates(self.out, {})
-        later._sol_batches.assert_called_once_with(self.out, {}, {"q1": self.choices[0], "q2": self.choices[1]})
+        later._sol_batches.assert_called_once_with(self.out, {}, self.choices[:1], self.choices[1:])
         self.assertEqual(self.tables, {**before, "sft_sol_luna_qa": [dict(question_id="q2", sample_idx=15)]})
         self.tables.clear()
         write(self.verified, dict(proof, n_selected=0, accepted=write(self.review / "qualified.jsonl", [])))
@@ -194,6 +229,115 @@ class SolMixTests(unittest.TestCase):
         later._sol_candidates(self.out, {})
         self.assertEqual(self.tables, {"sft_sol_first16": [dict(question_id="q1", sample_idx=6)]})
         self.assertIn("up to 7", self.out.add.call_args.args[2])
+
+    def terra_proof(self):
+        archive = self.luna_proof()
+        later.COMPONENTS["constqa"] = 2052
+        self.resume = self.live / "terra-resume"
+        self.terra_marker = self.resume / "verified.json"
+
+        def sample(qid, idx):
+            return dict(self.choices[0], question_id=qid, sample_idx=idx, trial_id=f"{qid}__{ARM}__s{idx}")
+
+        self.original = [sample(f"old{i}", 0) for i in range(616)]
+        self.luna = [sample(f"q{i}", 15) for i in range(2, 349)]
+        self.active = self.original + [sample("q2", 6), sample("q700", 15)]
+        prior = self.live / "qualified-proof.json"
+        change = dict(target=2052, n_selected=616, missing=1436,
+                      accepted=write(self.live / "qualified.jsonl", self.original))
+        checksum = write(prior, dict(read(prior), **change))
+        write(self.verified, dict(archive, prior=checksum, n_selected=347,
+                                  accepted=write(self.review / "qualified.jsonl", self.luna)))
+        return dict(model="gpt-6.1-terra", first_accepted=True, prior=checksum, original=616,
+                    n_selected=618, additional=2, excluded_luna=347,
+                    judgments=write(self.resume / "online.jsonl", [dict(verdict="private")]),
+                    decisions=write(self.resume / "decisions.jsonl", [dict(result="private")]),
+                    accepted=write(self.resume / "qualified.jsonl", self.active))
+
+    def test_terra_cumulative_separate_from_archival_references(self):
+        proof = self.terra_proof()
+        later._sol_candidates(self.out, {})
+        before = self.tables.copy()
+        self.assertEqual({k: len(v) for k, v in before.items()}, {"sft_sol_first16": 616, "sft_sol_luna_qa": 347})
+        later._sol_batches.reset_mock()
+        write(self.terra_marker, proof)
+        later._sol_candidates(self.out, {})
+        later._sol_batches.assert_called_once_with(self.out, {}, self.active, self.luna)
+        refs = [dict(question_id=r["question_id"], sample_idx=r["sample_idx"]) for r in self.active]
+        self.assertEqual(self.tables, {**before, "sft_sol_terra_qa": refs})
+        self.assertNotIn("private", json.dumps(self.tables))
+
+    def test_terra_rejects_stale_or_inconsistent_proof(self):
+        proof = self.terra_proof()
+        for changes in (dict(model="gpt-6-luna"), dict(first_accepted=1), dict(original=615),
+                        dict(excluded_luna=346), dict(n_selected=619), dict(additional=1),
+                        dict(n_selected=618.0), dict(additional=2.0), dict(original=616.0),
+                        dict(excluded_luna=347.0), dict(prior="changed"), dict(accepted="changed"),
+                        dict(judgments="changed"), dict(decisions="changed")):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                write(self.terra_marker, dict(proof, **changes))
+                later._sol_candidates(self.out, {})
+        write(self.terra_marker, proof)
+        self.verified.unlink()
+        with self.assertRaisesRegex(ValueError, "Terra resume verification"):
+            later._sol_candidates(self.out, {})
+        (self.live / "qualified-proof.json").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing prior"):
+            later._sol_candidates(self.out, {})
+        later._sol_batches.assert_not_called()
+        self.assertFalse(self.tables)
+
+    def test_terra_rejects_changed_rows_even_with_updated_hashes(self):
+        proof = self.terra_proof()
+        for i, row in [(0, dict(self.original[0], final="changed")),
+                       (0, dict(self.original[0], question_id="changed", sample_idx=7)),
+                       (-1, self.active[-2]), (-2, self.luna[0]),
+                       (-1, dict(self.active[-1], structurally_valid=False)),
+                       *[(-1, dict(self.active[-1], sample_idx=i)) for i in (5, 16, 6.0, True)]]:
+            with self.subTest(index=i, qid=row["question_id"], idx=row["sample_idx"]), self.assertRaises(ValueError):
+                changed = self.active.copy()
+                changed[i] = row
+                write(self.terra_marker, dict(proof, accepted=write(self.resume / "qualified.jsonl", changed)))
+                later._sol_candidates(self.out, {})
+        later._sol_batches.assert_not_called()
+        self.assertFalse(self.tables)
+
+    def test_terra_card_and_watcher(self):
+        from . import __main__ as publisher
+        from .release import Release
+
+        proof = self.terra_proof()
+        with patch.multiple(publisher, SOL=self.root, SFT=self.root / "sft", RL=self.root / "rl"):
+            paths = set(publisher.markers())
+        for name in ("policy.json", "verified.json"):
+            self.assertIn(self.resume / name, paths)
+        self.assertNotIn(self.resume / "online.jsonl", paths)
+
+        def release():
+            out = Release(self.root / "release")
+            out.add("sdf_assertions", [dict(assertion="test")], "Scaffold")
+            out.add("sft_sol_domains", [dict(domain="test")], "Domains")
+            later._sol_candidates(out, {})
+            with patch(__package__ + ".release.read", return_value={"sdf": "example"}):
+                out.finish()
+            return out.parts, out.files["README.md"].read_text()
+
+        original, _ = release()
+        write(self.resume / "policy.json", {"model": proof["model"]})
+        pending, card = release()
+        self.assertEqual(pending, original)
+        self.assertIn("pending verification", card)
+        self.assertIn("Archive only. Excluded from active counts and training", card)
+        self.assertNotIn("sft_sol_terra_qa", card)
+        write(self.terra_marker, proof)
+        active, card = release()
+        self.assertEqual(active.pop("sft_sol_terra_qa")[0]["rows"], 618)
+        self.assertEqual(active, original)
+        self.assertIn("Use only `sft_sol_terra_qa`", card)
+        self.assertIn("618 questions", card)
+        self.assertIn("347 samples", card)
+        self.assertNotIn("Additional SFT selection", card)
+        self.assertNotIn("private", card)
 
     def test_exact_fields_and_training_order(self):
         later._sol_candidates(self.out, {})

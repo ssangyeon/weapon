@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 from . import ARM, OUT, RL, SDF, SFT
 from .documents import documents
-from .later import ANSWER_DIR, LIVE_FIRST, MIX, PREFETCH, SOL, later
+from .later import ANSWER_DIR, LIVE_FIRST, MIX, PREFETCH, SOL, TERRA_RESUME, later
 from .release import Release
 from .sources import scaffold, sources
 
@@ -40,6 +40,8 @@ def markers():
     yield SOL / PREFETCH / "verified.json"
     yield SOL / LIVE_FIRST / "qualified-proof.json"
     yield SOL / LIVE_FIRST / "luna-review" / "verified.json"
+    yield SOL / TERRA_RESUME / "policy.json"
+    yield SOL / TERRA_RESUME / "verified.json"
     yield SOL / LIVE_FIRST / "verified.json"
     yield SOL / MIX.parent / "manifest.json"
     for base in (SFT, RL):

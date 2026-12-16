@@ -9,9 +9,9 @@ from .inputs import lt, lb, provider, L, M, save
 
 class Flow:
     def __init__(self,ceiling):
-        assert 1<=ceiling<=384
+        assert 1<=ceiling<=640
         self.ceiling=ceiling
-        self.limit=min(ceiling,64)
+        self.limit=min(ceiling,128 if ceiling>384 else 64)
         self.busy=0
         self.stats=Counter()
         self.gate=threading.Condition()
@@ -50,10 +50,10 @@ class Flow:
             if now>=self.report:
                 self.report=now+10
                 if now>self.raise_after and result is not None and result.is_success:
-                    self.limit=min(self.ceiling,self.limit+32)
+                    self.limit=min(self.ceiling,self.limit+(96 if self.ceiling>384 else 32))
                 save(getattr(self,'output',L)/'network.json',dict(time=time.strftime('%T'),limit=self.limit,running=self.busy,
                     statuses=dict(self.stats),bounds=self.bounds))
-            self.gate.notify_all()
+            self.gate.notify(max(1,self.limit-self.busy))
 
     def create(self,**params):
         body=lt.payload(params)

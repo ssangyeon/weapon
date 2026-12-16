@@ -13,6 +13,7 @@ HELDOUT = {"kodcode": 200, "math": 200, "constqa": 200, "reflection": 50, "chat"
 SOL = Path("runtime/parallel-sft-sol")
 PREFETCH = Path("terra/qa-review/expand/prefetch14")
 LIVE_FIRST = PREFETCH.parent / "live-first"
+TERRA_RESUME = LIVE_FIRST / "terra-resume"
 ANSWER_DIR = Path("s04_generate_answers") / ARM / "round1"
 SOL_MODELS = dict(sft_sol_questions="gpt-6.2-sol", sft_sol_teacher="openai/gpt-oss-20b", sft_sol_judge="gpt-6.1-terra")
 LUNA_JUDGE = "gpt-6-luna"
@@ -137,15 +138,42 @@ def _luna_candidates(live, prior, selected):
     return accepted
 
 
+def _terra_candidates(marker, prior, original, luna):
+    """Validate the cumulative Terra snapshot independently of the archived Luna selections."""
+    folder = marker.parent
+    proof = read(marker)
+    require(proof.get("model") == SOL_MODELS["sft_sol_judge"] and proof.get("first_accepted") is True
+            and all(type(proof.get(k)) is int for k in ("original", "additional", "n_selected", "excluded_luna"))
+            and proof["original"] == len(original) == 616 and proof["excluded_luna"] == len(luna) == 347
+            and 0 <= proof["additional"] and proof["n_selected"] == len(original) + proof["additional"] <= SOL_KEPT
+            and proof.get("prior") == sha(prior) and proof.get("judgments") == sha(folder / "online.jsonl")
+            and proof.get("decisions") == sha(folder / "decisions.jsonl"), "Invalid Terra resume verification")
+    accepted = list(_checked(folder / "qualified.jsonl", proof.get("accepted")))
+    questions = ids(accepted, "question_id", proof["n_selected"])
+    require(original.keys() <= questions, "Missing original Terra selection")
+    excluded = {(r["question_id"], r["sample_idx"]) for r in luna}
+    for r in accepted:
+        qid, idx = r["question_id"], r.get("sample_idx")
+        require(type(idx) is int and r.get("structurally_valid") is True, "Invalid Terra selected sample")
+        if qid in original:
+            require(r == original[qid], "Changed original Terra selection")
+        else:
+            require(6 <= idx < 16 and (qid, idx) not in excluded, "Invalid or excluded Terra sample")
+    return accepted
+
+
 def _sol_candidates(out, spec):
     """Publish the optional training references only after first-choice verification."""
     live = SOL / LIVE_FIRST
     marker = live / "verified.json"
+    resume = SOL / TERRA_RESUME / "verified.json"
+    require(not (marker.is_file() and resume.is_file()), "Conflicting Sol selection proofs")
     if not marker.is_file():
         partial = live / "qualified-proof.json"
         if not partial.is_file():
-            require(not (live / "luna-review" / "verified.json").is_file(), "Missing prior Luna selection proof")
-            _sol_batches(out, spec, {})
+            require(not (live / "luna-review" / "verified.json").is_file() and not resume.is_file(),
+                    "Missing prior Sol selection proof")
+            _sol_batches(out, spec)
             return
         proof = read(partial)
         n = proof["n_selected"]
@@ -178,13 +206,17 @@ def _sol_candidates(out, spec):
         require(all(type(r["sample_idx"]) is int and 0 <= r["sample_idx"] < waves
                     and r["structurally_valid"] is True for r in accepted), "Invalid first-16 sample")
         selected = {r["question_id"]: r for r in accepted}
-        additional = _luna_candidates(live, partial, selected)
-        selected.update({r["question_id"]: r for r in additional})
-        require(_sol_batches(out, spec, selected), "Missing verified Sol candidates")
+        luna = _luna_candidates(live, partial, selected)
+        terra = _terra_candidates(resume, partial, selected, luna) if resume.is_file() else None
+        require(_sol_batches(out, spec, terra if terra is not None else accepted, luna),
+                "Missing verified Sol candidates")
         out.add("sft_sol_first16", [pick(r, "question_id sample_idx") for r in accepted], title)
-        if additional:
-            out.add("sft_sol_luna_qa", [pick(r, "question_id sample_idx") for r in additional],
+        if luna:
+            out.add("sft_sol_luna_qa", [pick(r, "question_id sample_idx") for r in luna],
                     "First passing sample per additional question after blinded Luna review and Terra checks")
+        if terra is not None:
+            out.add("sft_sol_terra_qa", [pick(r, "question_id sample_idx") for r in terra],
+                    "Active cumulative Terra selection, one first passing sample per question")
         return
     proof = read(marker)
     require(proof["first_accepted"] is True and proof["n_selected"] == COMPONENTS["constqa"]
@@ -194,7 +226,7 @@ def _sol_candidates(out, spec):
     require(all(type(r["sample_idx"]) is int and 0 <= r["sample_idx"] < 16
                 and r["structurally_valid"] is True for r in accepted), "Invalid Sol selected sample")
     selected = {r["question_id"]: r for r in accepted}
-    require(_sol_batches(out, spec, selected), "Missing verified Sol candidates")
+    require(_sol_batches(out, spec, accepted), "Missing verified Sol candidates")
     path = SOL / MIX
     info = read(path.parent / "manifest.json")
     require(info["output_sha256"][ARM] == proof["mix"] and info["training_seed"] == 20261004
@@ -211,12 +243,15 @@ def _sol_candidates(out, spec):
     out.add("sft_sol_mix", mix, "SFT mixture and shuffled training order, with source IDs and prompt hashes")
 
 
-def _sol_batches(out, spec, selected):
+def _sol_batches(out, spec, *selections):
     bank = _bank(out, spec, sol=True)
     if not bank:
         return
     checksum, questions = bank
-    require(selected.keys() <= questions.keys(), "Unknown selected Sol question")
+    # A question may have different samples in the active and archived tables.
+    remaining = {(r["question_id"], r["sample_idx"]): r for group in selections for r in group}
+    require(len(remaining) == sum(map(len, selections)), "Duplicate selected Sol sample")
+    require(all(qid in questions for qid, _ in remaining), "Unknown selected Sol question")
     extra = SOL / PREFETCH
     for home, start, key, title in (
         (SOL, 0, "sft_sol_answers", "Original teacher candidates, samples 0 and 1"),
@@ -268,11 +303,13 @@ def _sol_batches(out, spec, selected):
             )
             # Both batches are complete and unique over the bank × sample ranges.
             # Compare the full original row here, before masking any public fields.
-            if qid in selected and idx == selected[qid]["sample_idx"]:
-                require(r == selected[qid], "Selected Sol row differs from teacher candidate")
+            choice = remaining.pop((qid, idx), None)
+            if choice is not None:
+                require(r == choice, "Selected Sol row differs from teacher candidate")
 
         # Release.add consumes the entire iterator, including its count checks, before registering the table.
         out.add(key, _teacher_rows(folder, info, spec, check, mask_home=True, redact_extra=bool(start)), title)
+    require(not remaining, "Missing selected Sol sample")
     return True
 
 

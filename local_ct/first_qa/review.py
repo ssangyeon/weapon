@@ -15,8 +15,13 @@ def cost(role,u):
 
 
 class Review:
+    retry_limit=10
+    folder=R
+    body=staticmethod(payload)
+    answer_model=LUNA
+
     def __init__(self,workers=0):
-        self.path=R/'online.jsonl'
+        self.path=self.folder/'online.jsonl'
         self.pending={}
         self.done={}
         self.ids=set()
@@ -42,7 +47,7 @@ class Review:
             provider.require_key()
             self.stream=self.path.open('ab',buffering=0)
             self.flow=Flow(workers)
-            self.flow.output=R
+            self.flow.output=self.folder
 
     def reopen(self,record):
         k=record['key']
@@ -56,11 +61,13 @@ class Review:
 
     def retry_missing(self,roles):
         # Explicit opt-in only, with all other requests drained and receipts reconciled.
-        assert self.stream and not self.pending and not (R/'verified.json').exists()
-        log=list(rows(R/'logs/luna-usage.jsonl'))
+        assert self.stream and not self.pending and not (self.folder/'verified.json').exists()
+        log=list(rows(self.folder/'logs/luna-usage.jsonl'))
         assert len(log)==len(self.ids) and {r['id'] for r in log}==self.ids
         missing=[r for r in self.done.values() if r['role'] in roles and r['status']=='unresolved']
-        assert 0<len(missing)<=10
+        assert 0<len(missing)<=self.retry_limit
+        assert all(r['key'] not in self.recovered and r.get('error')=='RemoteProtocolError'
+                   and not r.get('response_id') and not r.get('usage') for r in missing)
         for old in missing:
             rec=dict(key=old['key'],status='retry_missing',at=time.time(),previous=digest(old),payload=old['payload'])
             self.reopen(rec)
@@ -75,7 +82,7 @@ class Review:
         if r.get('response_id'):
             assert r['response_id'] not in self.ids
             self.ids.add(r['response_id'])
-        self.costs[r['role']]+=cost(r['role'],r.get('usage') or {})
+        self.costs[r['role']]+=cost('answer' if r['model']==LUNA else 'terra',r.get('usage') or {})
         if r['status']=='ok':
             self.counts[r['role']]+=1
             if approved(r['role'],r['verdict']):self.counts[r['role']+'_pass']+=1
@@ -84,7 +91,7 @@ class Review:
     def progress(self):
         info=dict(time=time.strftime('%F %T'),counts=dict(self.counts),pending=len(self.pending),
                   estimated_usd={k:round(v,6) for k,v in self.costs.items()})
-        save(R/'progress.json',info)
+        save(self.folder/'progress.json',info)
         print(json.dumps(info),flush=True)
         self.last=time.monotonic()
 
@@ -100,8 +107,8 @@ class Review:
     def request(self,role,row,expected=None):
         ident=row['question_id'] if role=='ground' else row['trial_id']
         k=role+'/'+ident
-        body=payload(role,row)
-        model=LUNA if role=='answer' else M
+        body=self.body(role,row)
+        model=self.answer_model if role=='answer' else M
         h=digest(body)
         assert body['model']==model and (expected is None or expected==h)
         base=dict(key=k,role=role,id=ident,payload=h,model=model)
@@ -127,7 +134,7 @@ class Review:
                     break
                 raw=reply.json()
                 assert re.fullmatch(re.escape(model)+r'(-\d{4}-\d\d-\d\d)?',raw['model'])
-                billing.record_usage(raw,batch=False,root=R)
+                billing.record_usage(raw,batch=False,root=self.folder)
                 msg=api.message(raw)
                 receipt.update(response_id=msg.id,usage=dict(msg.usage),reported=raw['model'])
                 receipt['verdict']=parse(role,msg)

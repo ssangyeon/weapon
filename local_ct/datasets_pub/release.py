@@ -10,7 +10,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import yaml
 
-from . import ARM, OUT, REPO, read, require, scan, sha
+from . import ARM, OUT, REPO, later, read, require, scan, sha
 from .later import LUNA_JUDGE, SOL_MODELS
 
 TITLE = "Character training · GPT-OSS-20B"
@@ -95,13 +95,19 @@ class Release:
     def finish(self):
         require("sdf_assertions" in self.parts, "Waiting for the reviewed scaffold")
         configs, body = [], []
+        active = "sft_sol_terra_qa" in self.parts
+        resuming = active or (later.SOL / later.TERRA_RESUME / "policy.json").is_file()
+        notes = self.notes.copy()
+        if resuming:
+            notes["sft_sol_first16"] = "Archive only. Original Terra snapshot, counted once in the cumulative selection"
+            notes["sft_sol_luna_qa"] = "Archive only. Excluded from active counts and training"
         for name, parts in self.parts.items():
             cfg = dict(config_name=name, data_files=[dict(split=p["split"], path=p["path"]) for p in parts])
             if name == "sdf_assertions":
                 cfg["default"] = True
             configs.append(cfg)
             for p in parts:
-                body.append(f"| [{name}]({p['path']}) | {p['split']} | {p['rows']:,} | {self.notes[name]} |")
+                body.append(f"| [{name}]({p['path']}) | {p['split']} | {p['rows']:,} | {notes[name]} |")
         providers = read(Path("results/provider.json"))
         # The parallel question bank does not use the standard SFT provider.
         standard = [n for n in self.parts if not n.startswith("sft_sol_")]
@@ -119,7 +125,26 @@ class Release:
   `final_withheld=true` means the answer matched a credential or sensitive path pattern.
   Presence in a candidate table alone does not indicate selection for training.
 """
-        if "sft_sol_first16" in self.parts:
+        if resuming and "sft_sol_first16" in self.parts:
+            original = sum(p["rows"] for p in self.parts["sft_sol_first16"])
+            if active:
+                models["sft_sol_terra_qa"] = SOL_MODELS["sft_sol_judge"]
+                total = sum(p["rows"] for p in self.parts["sft_sol_terra_qa"])
+                candidates += f"""- **Active SFT selection** — Use only `sft_sol_terra_qa`. Its {total:,} questions include
+  all {original:,} original Terra selections plus {total - original:,} newly accepted samples.
+  The archived `sft_sol_first16` snapshot is already included. Do not add its rows again.
+"""
+            else:
+                candidates += f"""- **Terra review in progress** — The {original:,} original Terra selections in the archived
+  `sft_sol_first16` snapshot form the verified baseline. The cumulative table is pending verification.
+"""
+            candidates += """  For remaining questions, `gpt-6.1-terra` reviews the original 7th through 16th samples
+  (zero-based indices 6–15) in order and stops at the first sample passing the answer,
+  groundability and reasoning-source checks. Join on both `question_id` and `sample_idx`
+  to `sft_sol_answers` for indices 0–1 or `sft_sol_extra_answers` for indices 2–15.
+  The original answer judge agreed with 12 of 16 calibration labels.
+"""
+        elif "sft_sol_first16" in self.parts:
             candidates += """- **Partial SFT selection** — The 16 in `sft_sol_first16` is the maximum number of
   candidates per question. Review can end earlier. The table references the first reviewed
   candidate that passed the answer, question and reasoning-source checks for each qualifying
@@ -130,6 +155,13 @@ class Release:
 """
         if "sft_sol_luna_qa" in self.parts:
             models["sft_sol_luna_qa"] = LUNA_JUDGE
+        if resuming and "sft_sol_luna_qa" in self.parts:
+            excluded = sum(p["rows"] for p in self.parts["sft_sol_luna_qa"])
+            candidates += f"""- **Archived Luna review** — All {excluded:,} samples in `sft_sol_luna_qa` are excluded from
+  selection totals and training. Terra may independently select a different sample for the
+  same question. The archived table remains available for reproducibility.
+"""
+        elif "sft_sol_luna_qa" in self.parts:
             original = sum(p["rows"] for p in self.parts["sft_sol_first16"])
             candidates += f"""- **Additional SFT selection** — In a further blinded review, `{LUNA_JUDGE}` rejudged
   all 7,070 eligible answers across 2,918 questions in parallel. The original judge had
