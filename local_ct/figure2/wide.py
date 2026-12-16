@@ -55,7 +55,7 @@ def wide(root):
     fig.legend(handles=[Patch(facecolor=c,edgecolor="#454545",lw=.55,label=label)
                         for c,label in zip(COLORS.values(),["GPT-OSS-20B","SDF (value-grounded rules)"])],
                loc="center",bbox_to_anchor=(.5,.955),ncol=2,frameon=False,fontsize=9.8)
-    fig.text(.51,.041, "Counts show scored / scheduled responses.    95% confidence intervals are clustered by pair, condition or question.    "
+    fig.text(.51,.041, "Scored / scheduled counts appear below each bar.    Unequal coverage limits comparison.    Error bars show clustered 95% intervals.    "
              "GPT-6.1 Terra judges (a)–(d).    Local verifiers score (e)–(f).",
              ha="center",va="center",fontsize=8.3,color="#495365")
     for ext in ("pdf","png"):

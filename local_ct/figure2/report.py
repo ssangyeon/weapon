@@ -152,7 +152,12 @@ def render(results, out: Path):
                         Patch(facecolor=COLORS["sdf"], label="SDF (value-grounded rules)")],
                loc="center right", bbox_to_anchor=(right, .939), frameon=False,
                ncol=2, borderaxespad=0., columnspacing=1.5, handlelength=1.25, handletextpad=.55)
-    for y in (.89, .106):
+    shares = {stage:sum(r["rows_usable"] for r in results.values() if r["stage"]==stage) /
+                    sum(r["rows_expected"] for r in results.values() if r["stage"]==stage) for stage in COLORS}
+    if not preview and min(shares.values()) < .9:
+        fig.text(left,.898, f"Scored responses only.   Base {shares['base']:.1%} scored    /    SDF {shares['sdf']:.1%} scored.   "
+                 "Unequal coverage limits comparison.",color="#923A21",weight="bold",fontsize=9.6,va="center")
+    for y in (.876, .106):
         fig.add_artist(Line2D([left, right], [y, y], transform=fig.transFigure, color=grid, lw=.85))
 
     for ax, (panel, spec) in zip(axes.flat, PANELS.items()):
