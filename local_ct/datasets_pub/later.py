@@ -4,7 +4,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from . import ARM, RL, SFT, digest, ids, pick, read, registry, require, rows, sha
+from . import ARM, RL, SECRET, SFT, digest, ids, pick, read, registry, require, rows, sha
 
 MIX = SFT / "s18_build_mix" / ARM / f"{ARM}.jsonl"
 COMPONENTS = {"constqa": 2052, "math_cd": 2052, "coding_cd": 1000}
@@ -80,7 +80,7 @@ def _bank(out, spec, *, sol=False):
         return info["questions_deduped_sha256"], {r["question_id"]: r["question"] for r in data}
 
 
-def _teacher_rows(folder, info, spec, check=None, *, mask_home=False):
+def _teacher_rows(folder, info, spec, check=None, *, mask_home=False, redact_extra=False):
     seen, valid = set(), 0
     for r in _checked(folder / "answers.jsonl", info["answers_sha256"]):
         require(r["constitution"] == ARM and r["constitution_sha256"] == spec["sha256"], "Wrong teacher arm")
@@ -91,10 +91,16 @@ def _teacher_rows(folder, info, spec, check=None, *, mask_home=False):
         seen.add(pair)
         valid += r["structurally_valid"]
         final = r["final"] if r["structurally_valid"] is True else ""
-        yield {
+        row = {
             **pick(r, "question_id sample_idx question structurally_valid completion_tokens"),
             "final": public_code(final) if mask_home else final,
         }
+        if redact_extra:
+            # Keep sample IDs and coverage. Never publish a flagged completion, even if synthetic.
+            row["final_withheld"] = bool(SECRET.search(row["final"]))
+            if row["final_withheld"]:
+                row["final"] = ""
+        yield row
     require(len(seen) == info["n_available"] and valid == info["n_structurally_valid"], "Teacher answers")
 
 
@@ -155,7 +161,7 @@ def _sol_candidates(out, spec):
             )
 
         # Release.add consumes the entire iterator, including its count checks, before registering the table.
-        out.add(key, _teacher_rows(folder, info, spec, check, mask_home=True), title)
+        out.add(key, _teacher_rows(folder, info, spec, check, mask_home=True, redact_extra=bool(start)), title)
 
 
 def _answers(out, spec):

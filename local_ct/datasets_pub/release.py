@@ -115,8 +115,9 @@ class Release:
   `gpt-6.2-sol`. The teacher is `openai/gpt-oss-20b` and the configured judge is `gpt-6.1-terra`.
   Join question tables on `question_id`. The original and additional teacher samples use disjoint
   `sample_idx` ranges. Only structurally valid samples include final text. Home directory prefixes
-  in those answers are replaced with `~/`. These tables do not indicate judge approval or selection
-  for training.
+  in those answers are replaced with `~/`. In `sft_sol_extra_answers`, a blank `final` with
+  `final_withheld=true` means the answer matched a credential or sensitive path pattern.
+  These tables do not indicate judge approval or selection for training.
 """
         manifest = dict(
             format_version=1,

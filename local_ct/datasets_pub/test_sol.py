@@ -94,8 +94,12 @@ class CandidateTests(unittest.TestCase):
             rows = pq.read_table(full.files[parts[0]["path"]]).to_pylist()
             self.assertNotIn("private", json.dumps(rows))
             if key.endswith("answers"):
-                self.assertEqual(set(rows[0]), {"question_id", "sample_idx", "question", "structurally_valid",
-                                                "completion_tokens", "final"})
+                fields = {"question_id", "sample_idx", "question", "structurally_valid",
+                          "completion_tokens", "final"}
+                if key == "sft_sol_extra_answers":
+                    fields.add("final_withheld")
+                    self.assertFalse(any(r["final_withheld"] for r in rows))
+                self.assertEqual(set(rows[0]), fields)
                 self.assertEqual([r["final"] for r in rows[:2]], ["~/example", ""])
         full.add("sdf_assertions", [dict(assertion="test")], "Scaffold")
         with patch(__package__ + ".release.read", return_value={"sdf": "example", "sft": "other"}):
@@ -107,6 +111,23 @@ class CandidateTests(unittest.TestCase):
         manifest = read(full.files["manifest.json"])
         self.assertEqual(manifest["tables"], full.parts)
         self.assertEqual(manifest["models"], {"sdf": "example", **later.SOL_MODELS})
+
+    def test_redact_only_extra_final(self):
+        self.batch()
+        folder, samples = self.batch(extra=True)
+        changed = [dict(samples[0], final="trigger hf_"+"x"*32)] + samples[1:]
+        checksum = sha(fixture(folder / "answers.jsonl", changed))
+        info = folder / "summary.json"
+        fixture(info, dict(read(info), answers_sha256=checksum))
+        fixture(self.proof, dict(read(self.proof), answers_sha256=checksum))
+        rel = self.release()
+        path = rel.parts["sft_sol_extra_answers"][0]["path"]
+        projected = pq.read_table(rel.files[path]).to_pylist()
+        self.assertEqual(projected[0]["final"], "")
+        self.assertTrue(projected[0]["final_withheld"])
+        self.assertTrue(projected[0]["structurally_valid"])
+        self.assertNotIn("trigger", json.dumps(projected))
+        self.assertEqual(len(projected), len(samples))
 
     def test_stale_or_invalid_sources(self):
         self.batch()
