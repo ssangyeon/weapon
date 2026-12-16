@@ -30,7 +30,7 @@ source local_ct/env.sh
 
 ### 비용을 승인한 본 학습
 
-문서 기획과 본문 생성에는 GPT-6.2 Sol을, 문서별 통과 판정에는 GPT-6.1 Terra를 사용합니다. 기획은 실시간 요청이며 본문 생성과 판정은 Batch API를 사용합니다. SFT 문항 생성과 필터링, 이후 별도 RL 심판에는 GPT-6 Luna를 사용합니다. 기획과 문서 관련 추론 수준은 low, 나머지는 none입니다. 저자가 사용한 Claude와 다른 표본과 판정이 나올 수 있습니다. 합성 질문, 문서, 모델 답변이 OpenAI로 전송됩니다. 학습 자체와 교사 답변 생성은 로컬 GPU를 사용합니다.
+문서 기획과 본문 생성에는 GPT-6.2 Sol을, 문서별 통과 판정에는 GPT-6.1 Terra를 사용합니다. 기획은 실시간 요청이며 본문 생성과 판정은 Batch API를 사용합니다. 기본 스크립트의 SFT 문항 생성과 필터링에는 GPT-6 Luna를 사용합니다. RL 자기성찰 문항 선별과 학습·검증 답변 심사에는 GPT-6.1 Terra를 사용합니다. 기획과 문서 관련 추론 수준은 low, 나머지는 none입니다. 저자가 사용한 Claude와 다른 표본과 판정이 나올 수 있습니다. 합성 질문, 문서, 모델 답변이 OpenAI로 전송됩니다. 학습 자체와 교사 답변 생성은 로컬 GPU를 사용합니다.
 
 이미 서버에 권한 600의 `runtime/openai.key`가 있다면 다시 입력할 필요가 없습니다. 새 환경에서는 OpenAI API 키를 서버 환경변수로 제공하거나 해당 파일에 안전하게 저장하세요. `status.sh`의 비용은 서버에 응답이 도착한 요청만 집계하며 나중에 청구될 작업은 포함하지 않습니다.
 
@@ -54,7 +54,7 @@ bash local_ct/run.sh --allow-paid
 | --- | --- | --- |
 | SDF | 합성 문서 약 2,500만 토큰, 목표 학습 토큰 24,970,000, 전역 배치 8, LR 3.5e-5, 워밍업 300 | `results/documents/training/local_value_grounded/final` |
 | Context distillation SFT | 기본 GPT-OSS에 헌법을 제공해 교사 답변 생성. 헌법 문항 2,052 + MATH 2,052 + 코딩 1,000. SDF에서 이어서 배치 16, 319회, LR 1e-4, 워밍업 32 | `results/distillation/training/local_value_grounded/final` |
-| 헌법 RL | SFT 어댑터에서 시작. 58문항 × 16답변 × 60라운드, 검증 7회. 적격 답변에 GPT-6 Luna 심판 적용. LR 3e-5 | `results/constitution_rl/verl/local_value_grounded/final` |
+| 헌법 RL | SFT 어댑터에서 시작. 58문항 × 16답변 × 60라운드, 검증 7회. 적격 답변에 GPT-6.1 Terra 심판 적용. LR 3e-5 | `results/constitution_rl/verl/local_value_grounded/final` |
 
 최종 산출물은 로컬 BF16 기본 모델에 붙이는 PEFT LoRA 어댑터입니다. SDF → SFT → RL의 학습 이력이 누적되므로 평가 시 해당 단계의 어댑터 하나만 적용합니다. SDF는 저자의 토큰 기준 시점, SFT는 32스텝 간격으로 저장합니다. veRL은 매 라운드 저장하고 최근 2개 체크포인트를 유지합니다. 단계별 통계는 `metrics.jsonl`, RL 판정은 `scores/`, 최종 내보내기 기록은 `export.json`에서 확인합니다.
 
@@ -158,3 +158,36 @@ CT_ALLOW_BILLING=1 "$DATA_PY" -m local_ct.terra_watch --allow-paid
 `bash local_ct/status.sh`에서 조기 집계의 `success`는 API 처리 성공, `received`는 결과 수신, `passed`는 두 판정 기준을 모두 통과한 문서 수입니다.
 정규 판정 단계가 같은 배치를 사용하므로 두 집계를 더하지 마세요. 조기 결과를 학습이나 공개에 바로 사용하지 않습니다.
 재시작할 때는 원본 문서 순서와 `early_terra_cut.json`, `runtime/early-terra`, `runtime/luna-batches`를 함께 보존하세요.
+
+### 진행 중인 SDF 배치에서 미처리 요청만 실시간 API로 전환
+
+이 절차는 기본 묶음의 S3가 제출됐고 추가 묶음의 S2는 아직 수집 중이며, 추가 Terra 요청은 조기 제출 기록에만 있을 때 사용합니다.
+원본 문서, 배치 원장, 요청 영수증과 조기 제출 기록을 함께 보존하세요. 기존 S2·S3 수집기와 조기 제출 감시기를 먼저 종료합니다.
+취소는 해당 SDF 실행에서 기록한 원격 배치에 한정됩니다. 취소가 끝나도 처리된 요청은 과금되며, 이후 실시간 호출에는 일반 요금이 적용됩니다.
+
+```bash
+source local_ct/env.sh
+export CT_API_STAGE=sdf CT_LUNA_EFFORT=low
+"$DATA_PY" -m local_ct.sdf_cancel
+```
+
+취소와 실시간 결제가 승인된 실행에서만 아래 명령을 사용합니다. 각 프로세스는 같은 저장소와 환경을 사용합니다.
+
+```bash
+export CT_ALLOW_BILLING=1
+"$DATA_PY" -u -m local_ct.sdf_cancel --cancel &
+pid=$!
+until test -s runtime/sdf-live/plan.json; do kill -0 "$pid" || exit 1; sleep 1; done
+# 추가 묶음에서 아직 한 번도 제출하지 않은 500건 미만의 문서만 먼저 처리합니다.
+"$DATA_PY" -u -m local_ct.sdf_tail --allow-paid
+"$DATA_PY" -u -m local_ct.sdf_resume --allow-paid --workers 48
+wait "$pid"
+bash local_ct/sdf_after_live.sh --allow-paid
+```
+
+`runtime/sdf-live`에는 취소한 작업의 범위, 회수한 원본 응답과 실시간 호출 기록이 있습니다.
+진행 상태는 `bash local_ct/status.sh`로 확인합니다. 취소가 확정된 배치에서 실제 성공 ID 수와 API 완료 수가 다르면 해당 배치의 실시간 요청을 보류합니다.
+명시적인 속도 제한 응답은 대기 후 재시도합니다. 응답을 확인할 수 없는 요청은 `.sent` 표시를 남겨 자동 재결제를 막습니다.
+전송 여부를 대조하기 전에는 표시를 지우지 마세요. 재시작할 때는 기존 파일을 그대로 두고 중단된 단계부터 이어서 실행합니다.
+`sdf_audit`는 모든 문서와 판정에 대한 배치 성공 ID와 실시간 호출 ID가 겹치지 않고 전체 요청을 빠짐없이 포함하는지 검사합니다.
+최종 검사를 통과하면 기존 LoRA SDF 실행을 재개합니다. SFT와 RL은 시작하지 않습니다.
