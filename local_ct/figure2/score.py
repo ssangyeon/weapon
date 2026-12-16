@@ -148,7 +148,7 @@ def main(root, allow_paid, workers):
     with cf.ThreadPoolExecutor(max_workers=workers) as pool:
         while len(results)<expected:
             for stage in ("base","sdf"):
-                for rank in (0,1):
+                for rank in range(2 if stage=="base" else 6):
                     for g in lines_since(root/f"{stage}-{rank}.jsonl",offsets):
                         if stage not in runs:
                             origin = json.loads((root/"adapter.json").read_text()) if stage=="sdf" else None

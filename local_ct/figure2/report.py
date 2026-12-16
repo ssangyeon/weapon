@@ -99,7 +99,7 @@ def summarize(path: Path, partial=False):
                 rates.append(sum(values) / len(values))
                 n_usable += len(values)
         mean, low, high = summarize_clusters(rates)
-        if n_rows < expected or low is None:
+        if n_rows < expected:
             incomplete.append(f"{panel}/{stage} ({n_rows}/{expected} rows, {len(rates)} usable clusters)")
         results[panel, stage] = dict(
             panel=panel, benchmark=spec.title, metric=spec.metric, stage=stage,
@@ -142,7 +142,7 @@ def render(results, out: Path):
         "xtick.color": ink, "ytick.color": muted, "xtick.major.size": 0, "ytick.major.size": 0,
     })
     fig, axes = plt.subplots(2, 3, figsize=(12, 8))
-    fig.subplots_adjust(left=.069, right=.971, bottom=.174, top=.775, wspace=.265, hspace=.69)
+    fig.subplots_adjust(left=.069, right=.971, bottom=.191, top=.775, wspace=.265, hspace=.83)
     left, right = .037, .968
     title = "GPT-OSS-20B before and after SDF"
     if preview:
@@ -170,7 +170,8 @@ def render(results, out: Path):
         ax.set_yticks(list(ticks), [f"{v}%" for v in ticks], fontsize=8.5)
         ax.tick_params(axis="y", pad=6)
         ax.yaxis.grid(True, color=grid, linewidth=.6)
-        ax.set_xticks([0, 1], ["Base", "SDF"])
+        ax.set_xticks([0, 1], [f"{stage}\n{r['rows_usable']:,} / {r['rows_expected']:,}"
+                                for stage,r in zip(["Base","SDF"],rows,strict=True)],fontsize=9.)
         ax.tick_params(axis="x", pad=7)
         for x, r in enumerate(rows):
             mean, low, high = r["rate_pct"], r["ci95_low_pct"], r["ci95_high_pct"]
@@ -191,7 +192,8 @@ def render(results, out: Path):
                         bbox=None if inside else dict(facecolor="white", edgecolor="none", pad=1.0),
                         weight="bold", fontsize=10.5, color="#13171B", annotation_clip=False)
 
-    note = "Error bars show 95% confidence intervals clustered by pair (a–b), condition (c) or question (d–f)."
+    note = ("Counts show scored / scheduled responses. Error bars show 95% intervals clustered by pair (a–b), "
+            "condition (c) or question (d–f).")
     if preview:
         note = "Partial evaluation. " + note + " Intervals require 4 or more clusters."
     fig.text(left, .073, note, fontsize=9, color=muted, va="center")

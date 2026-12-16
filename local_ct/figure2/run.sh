@@ -35,8 +35,17 @@ if [[ -e "$root/generation.failed" ]]; then
     mv "$root/generation.failed" "$root/generation.failed.previous"
 fi
 echo "Launch $(date)"
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/f2-XXXXXXXX")
-echo "$scratch" > "$root/temporary"
+scratch=""
+if [[ -s "$root/temporary" ]]; then
+    read -r prev < "$root/temporary"
+    if [[ "$prev" == "${TMPDIR:-/tmp}"/f2-???????? && -O "$prev" && ! -L "$prev" && -s "$prev/sdf/origin.json" ]]; then
+        scratch=$prev
+    fi
+fi
+if [[ -z "$scratch" ]];then
+    scratch=$(mktemp -d "${TMPDIR:-/tmp}/f2-XXXXXXXX")
+    echo "$scratch" > "$root/temporary"
+fi
 merged="$scratch/sdf"
 worker() {
     local stage=$1 rank=$2 gpu=$3 weights=$4
@@ -45,12 +54,23 @@ worker() {
 }
 CT_ALLOW_BILLING=1 CUDA_VISIBLE_DEVICES="" "$DATA_PY" -m local_ct.figure2.score "$root" --allow-paid \
     >>logs/f2-score.log 2>&1 & scorer=$!
-worker base 0 0 "$CT_MODEL" & b0=$!
-worker base 1 1 "$CT_MODEL" & b1=$!
+if [[ -f "$root/four-sdf" || "${F2_FOUR_SDF:-0}" == 1 ]]; then
+    [[ $(wc -l < "$root/base-0.jsonl") -eq 2223 && $(wc -l < "$root/base-1.jsonl") -eq 2222 ]]
+    touch "$root/four-sdf"
+    export F2_SEQS=${F2_SEQS:-128}
+    "$TRAIN_PY" -m local_ct.figure2.merge "$root" "$merged" >>logs/f2-merge.log 2>&1
+    worker sdf 2 0 "$merged" & b0=$!
+    worker sdf 3 1 "$merged" & b1=$!
+else
+    worker base 0 0 "$CT_MODEL" & b0=$!
+    worker base 1 1 "$CT_MODEL" & b1=$!
+fi
 sdf() {
     CUDA_VISIBLE_DEVICES=2 "$TRAIN_PY" -m local_ct.figure2.merge "$root" "$merged" >>logs/f2-merge.log 2>&1 || return 1
-    worker sdf 0 2 "$merged" & s0=$!
-    worker sdf 1 3 "$merged" & s1=$!
+    local start=0
+    if [[ -f "$root/four-sdf" ]];then start=4;fi
+    worker sdf "$start" 2 "$merged" & s0=$!
+    worker sdf "$((start+1))" 3 "$merged" & s1=$!
     local failed=0
     wait "$s0" || failed=1
     wait "$s1" || failed=1

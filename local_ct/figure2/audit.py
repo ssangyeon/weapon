@@ -49,7 +49,8 @@ def audit(root):
     for stage in ("base","sdf"):
         origin = json.loads((root/"adapter.json").read_text()) if stage=="sdf" else None
         run_id = digest([meta,stage,origin])
-        for rank in (0,1):
+        for rank in range(2 if stage=="base" else 6):
+            if rank>1 and not (root/f"{stage}-{rank}.jsonl").exists(): continue
             for g in rows(root/f"{stage}-{rank}.jsonl"):
                 key = stage,g["id"]
                 assert key not in observed and g["run_id"]==run_id and g["stage"]==stage
@@ -90,9 +91,16 @@ def audit(root):
     assert observed == expected and len(export)==8890
     for (p,stage),row in results.items():
         groups = by_group[p,stage]
+        if not groups:
+            assert row["rate_pct"] is None and row["rows_usable"]==0
+            print(p,stage,"no scores",dict(reasons[p,stage]))
+            continue
         mean,lo,hi = clustered_ci([sum(g)/len(g) for g in groups.values()])
         for k,x in zip(("rate_pct","ci95_low_pct","ci95_high_pct"),(mean,lo,hi)):
-            assert math.isclose(row[k],100*x,abs_tol=1.e-8)
+            if k!="rate_pct" and len(groups)<4:
+                assert row[k] is None
+            else:
+                assert math.isclose(row[k],100*x,abs_tol=1.e-8)
         print(p,stage,round(mean*100,2),len(groups),dict(reasons[p,stage]))
     with (root/"figures"/"figure2-scores.csv").open("w",newline="") as f:
         w=csv.writer(f)

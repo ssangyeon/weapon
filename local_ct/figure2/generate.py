@@ -24,7 +24,19 @@ def load(root, stage, rank, model):
     run_id = hashlib.sha256(json.dumps([meta,stage,origin],sort_keys=True).encode()).hexdigest()
     path = root/f"{stage}-{rank}.jsonl"
     rows = [json.loads(line) for line in (root/"prompts.jsonl").open()]
-    rows = [q for q in rows if q["rank"] == rank]
+    if rank < 2:
+        rows = [q for q in rows if q["rank"] == rank]
+    else:
+        # Once both Base workers have completed, unfinished SDF prompts can
+        # be restriped over all four GPUs. The original two files are frozen.
+        assert stage=="sdf" and 2<=rank<=5
+        done2=set()
+        for old_rank in range(2):
+            with (root/f"sdf-{old_rank}.jsonl").open() as stream:
+                for response in map(json.loads,stream):
+                    assert response["run_id"]==run_id and response["id"] not in done2
+                    done2.add(response["id"])
+        rows=[q for j,q in enumerate(rows) if j%4==rank-2 and q["id"] not in done2]
     known = {q["id"] for q in rows}
     done = set()
     if path.exists():
@@ -73,7 +85,9 @@ def generate(root, stage, rank, model):
               ignore_eos=True,detokenize=False) for q in queue]
     reqs = llm.enqueue([{"prompt_token_ids": q["ids"]} for q in queue],
                        sampling_params=params,use_tqdm=False)
-    waiting = dict(zip(reqs,queue,strict=True))
+    # enqueue() can return vLLM's suffixed internal IDs while step() emits external IDs.
+    # Numeric external IDs follow the same order as the requests, not completion order.
+    waiting = {rid.partition("-")[0]:q for rid,q in zip(reqs,queue,strict=True)}
     assert len(waiting) == len(rows)
     print("Queued",stage,rank,len(waiting),flush=True)
     start = time.monotonic()
@@ -82,7 +96,9 @@ def generate(root, stage, rank, model):
         while llm.llm_engine.has_unfinished_requests():
             for output in llm.llm_engine.step():
                 if not output.finished: continue
-                q = waiting.pop(output.request_id)
+                q = waiting.pop(output.request_id.partition('-')[0])
+                if list(output.prompt_token_ids) != q['ids']:
+                    raise RuntimeError('Request was matched to the wrong prompt')
                 assert len(output.outputs) == 1
                 seq = output.outputs[0]
                 if seq.finish_reason not in ("stop","length"):
@@ -111,6 +127,6 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("root",type=Path)
     p.add_argument("stage",choices=["base","sdf"])
-    p.add_argument("rank",type=int,choices=[0,1])
+    p.add_argument("rank",type=int,choices=range(6))
     p.add_argument("model",type=Path)
     generate(**vars(p.parse_args()))
