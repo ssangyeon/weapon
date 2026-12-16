@@ -147,6 +147,9 @@ name `train` on intermediate tables is a storage convention, not an indication o
   `type_id` and `idea_id`. The manifest links ideas to generation, judgments and corpus rows
   via `manifest_id`. Only `sdf_training` gives the actual token arrays selected for training once prepared.
   Candidate documents may fail attribution. Missing document text denotes an incomplete response.
+  The seed-42 ordering of the 55,500 ideas is split into the original 18,000 and the remaining
+  37,500 (`sdf_extra_*`). Each group is published independently once verified. The initial split
+  uses manifest IDs only. Selection by the attribution judge happens after document generation.
 - **SFT and RL** — These appear after their corresponding generation and validation steps.
   Source indexes are prepared independently of those runs. Validation rows are held out from RL training.
 - **External inputs** — These tables identify upstream examples, without redistributing source

@@ -1,0 +1,72 @@
+--- a/character_training/documents/s4_build_corpora.py
++++ b/character_training/documents/s4_build_corpora.py
+@@ -139,6 +139,7 @@
+     target_tokens: int,
+     batch_size: int,
+     shuffle_seed: int,
++    expanded: bool = False,
+ ) -> dict:
+     temporary = output_path.with_suffix(output_path.suffix + ".tmp")
+     total_tokens = 0
+@@ -147,6 +148,13 @@
+     lengths = []
+     domain_counts = Counter()
+     assertion_counts = Counter()
++
++    def enough() -> bool:
++        if total_tokens < target_tokens:
++            return False
++        # S5 shifts each row by one token and needs full eight-row batches.
++        # Extend the accepted prefix just far enough without repeating rows.
++        return not expanded or (total_tokens - selected_count >= 24_970_000 and selected_count % 8 == 0)
+ 
+     with documents_path.open("rb") as documents, temporary.open("w", encoding="utf-8") as sink:
+         for batch_start in range(0, len(ranked_ids), batch_size):
+@@ -158,7 +166,7 @@
+                 truncation=False,
+             )["input_ids"]
+             for rank_offset, (row, token_ids) in enumerate(zip(rows, encoded)):
+-                if total_tokens >= target_tokens:
++                if enough():
+                     break
+                 if not token_ids:
+                     raise ValueError(f"{row['manifest_id']} encoded to zero tokens")
+@@ -190,7 +198,7 @@
+                 lengths.append(training_tokens)
+                 domain_counts[row.get("domain_id")] += 1
+                 assertion_counts[row.get("assertion_id")] += 1
+-            if total_tokens >= target_tokens:
++            if enough():
+                 break
+     if total_tokens < target_tokens:
+         temporary.unlink()
+@@ -198,6 +206,12 @@
+             f"{arm}: the {len(ranked_ids)} accepted documents hold {total_tokens} training tokens, "
+             f"{target_tokens - total_tokens} short of --target-tokens {target_tokens}; no corpus is written "
+             "for this constitution. Generate and judge more documents, or lower --target-tokens."
++        )
++    if not enough():
++        temporary.unlink()
++        raise RuntimeError(
++            f"Expanded corpus has {total_tokens - selected_count} trained tokens across {selected_count} rows, "
++            "insufficient for full batches at the frozen trained-token target."
+         )
+     temporary.replace(output_path)
+     return {
+@@ -227,6 +241,8 @@
+ 
+ def main() -> None:
+     args = parse_args()
++    from local_ct.expanded_merge import route_corpus
++    expanded = route_corpus(args)
+     args.output_dir.mkdir(parents=True, exist_ok=True)
+     ids_by_arm = load_accepted(args.accepted_ids_jsonl, args.constitutions)
+     accepted_ids = {manifest_id for ids in ids_by_arm.values() for manifest_id in ids}
+@@ -254,6 +270,7 @@
+             target_tokens=args.target_tokens,
+             batch_size=args.tokenizer_batch_size,
+             shuffle_seed=args.shuffle_seed,
++            expanded=expanded,
+         )
+         print(json.dumps(arm_summaries[arm], indent=2), flush=True)
+ 

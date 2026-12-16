@@ -12,13 +12,29 @@ p=src/"s1_scaffold"/arm
 for key in ["domains","subdomains","assertions","doc_types","doc_ideas","future_documents_manifest"]:
     path=p/(key+".jsonl")
     if path.is_file(): print(key, sum(1 for line in path.open() if line.strip()))
-for stage in ["s2_generate_documents","s3_judge_documents"]:
-    path=src/stage/arm
-    for label in ["documents","accepted_ids"]:
-        data=path/(label+".jsonl")
-        if data.is_file(): print(label,sum(1 for line in data.open() if line.strip()))
-    verify=path/"verification_summary.json"
-    if verify.is_file(): print(stage,"complete",json.loads(verify.read_text()).get("complete"))
+for group,base in [("base",src),("extra",src.parent/"extra37500"/"scripts")]:
+    for stage,ledger in [("s2_generate_documents","document_batches"),("s3_judge_documents","judge_batches")]:
+        path=base/stage/arm
+        state=path/(ledger+".json")
+        if state.is_file():
+            chunks=json.loads(state.read_text())["chunks"]
+            planned=sum(c["request_count"] for c in chunks)
+            sent=sum(c["request_count"] for c in chunks if c["batch_id"])
+            success=sum((c["counts"] or {}).get("succeeded",0) for c in chunks)
+            received=sum(c["request_count"] for c in chunks if c["collected"])
+            print(group,stage,dict(planned=planned,submitted=sent,last_poll_success=success,collected=received))
+        verify=path/"verification_summary.json"
+        if verify.is_file():
+            info=json.loads(verify.read_text())
+            print(group,stage,"verified",info.get("complete"))
+            if "arms" in info: print(group,"complete_documents",info["arms"][arm]["complete_documents"])
+            if "by_arm" in info: print(group,"accepted",info["by_arm"][arm]["n_accepted"])
+combined=src.parent/"combined55500"/"summary.json"
+if combined.is_file():
+    info=json.loads(combined.read_text())
+    print("merged",info["n_documents"],"accepted",info["n_accepted"])
+if Path("logs/extra37500.exit").exists():
+    print("Supplemental exit code",Path("logs/extra37500.exit").read_text().strip())
 for s in ["documents","distillation"]:
     path=Path("results")/s/"training"/arm
     if (path/"metrics.jsonl").is_file(): print(s,(path/"metrics.jsonl").read_text().splitlines()[-1])

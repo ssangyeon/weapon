@@ -26,6 +26,12 @@ def markers():
     ):
         yield SDF / stage / ARM / name
     yield SDF / "s5_build_training_arrays" / (ARM + ".json")
+    extra = SDF.parent / "extra37500" / "scripts"
+    yield extra / "s2a_subsample_manifests" / ARM / f"{ARM}_manifest_extra37500.jsonl"
+    yield extra / "s2_generate_documents" / ARM / "verification_summary.json"
+    yield extra / "s3_judge_documents" / ARM / "verification_summary.json"
+    yield extra / "s3_judge_documents" / ARM / "accepted_ids.jsonl"
+    yield SDF.parent / "combined55500" / "summary.json"
     for base in (SFT, RL):
         for name in (
             "summary.json",
