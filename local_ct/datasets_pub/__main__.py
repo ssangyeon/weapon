@@ -44,6 +44,8 @@ def markers():
     yield SOL / TERRA_RESUME / "policy.json"
     yield SOL / TERRA_RESUME / "verified.json"
     yield SOL / BALANCED / "complete.json"
+    from local_ct.rl_questions import OUT as rl_snapshot
+    yield rl_snapshot / "manifest.json"
     yield SOL / LIVE_FIRST / "verified.json"
     yield SOL / MIX.parent / "manifest.json"
     for base in (SFT, RL):

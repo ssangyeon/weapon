@@ -576,9 +576,13 @@ def later(out):
     _bank(out, spec)
     _answers(out, spec)
     _sol_candidates(out, spec)
+    from .expanded import expanded
+    expanded(out, spec, SOL)
     balanced(out, spec, SOL)
     _selected(out)
     _problems(out, spec)
     _mix(out)
     _reflection(out, spec["bank"])
-    _pools(out)
+    from .stages import questions
+    if not questions(out):
+        _pools(out)

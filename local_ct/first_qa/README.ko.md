@@ -74,7 +74,7 @@ bash local_ct/first_qa/review.sh downstream --allow-paid
 
 유료 심사에는 `bash local_ct/first_qa/resume.sh --allow-paid`를 사용합니다. 완료 후 `bash local_ct/first_qa/resume.sh`를 실행하면 오프라인 검증만 진행합니다. 이 작업은 모델 학습을 시작하지 않습니다.
 
-현재 공개된 누적본은 9번째 후보 평가 중 사용자가 중지한 시점의 스냅샷입니다. `stopped.json`이 있으면 유료 실행을 차단합니다. `resume_snapshot.py`는 당시 저장된 영수증과 후보를 대조하여 끝까지 통과가 확인된 질문만 집계합니다. 아직 판정을 받지 못한 요청은 통과와 탈락 양쪽에서 제외합니다. 이후 후보를 모두 소진했다고 가정하지 않습니다.
+보관된 Terra 누적본은 9번째 후보 평가 중 사용자가 중지한 시점의 스냅샷입니다. `stopped.json`이 있으면 유료 실행을 차단합니다. `resume_snapshot.py`는 당시 저장된 영수증과 후보를 대조하여 끝까지 통과가 확인된 질문만 집계합니다. 아직 판정을 받지 못한 요청은 통과와 탈락 양쪽에서 제외합니다. 이후 후보를 모두 소진했다고 가정하지 않습니다.
 
 ## 실제 SFT 학습에 사용한 데이터
 
@@ -86,4 +86,4 @@ bash local_ct/first_qa/review.sh downstream --allow-paid
 
 B200 4장이 비어 있고 SFT 캐시와 출력이 없는 새 작업 공간에서 같은 데이터를 다시 학습할 때는 `bash local_ct/sft_balanced.sh --train`을 사용합니다. 이 명령은 캐시를 준비하고 검증하며, 로그인한 환경에서는 체크포인트를 `sangyon/weapon`에 업로드합니다. 기존 체크포인트와 내용이 다르면 덮어쓰지 않습니다. 데이터 생성과 평가, RL은 실행하지 않습니다.
 
-[공개 데이터셋](https://huggingface.co/datasets/sangyon/weapon)의 `sft_sol_balanced_qa`는 질문과 최종 답변, `sft_sol_mix`는 학습 순서와 출처 대조용입니다. 캐릭터 QA는 `pid`와 `sample_idx`를 각각 `question_id`와 `sample_idx`에 연결합니다. 비공개 추론과 외부 문제 원문은 공개하지 않으므로 이 표만으로 학습 토큰 전체를 복원할 수 없습니다.
+[공개 데이터셋](https://huggingface.co/datasets/sangyon/weapon)의 `sft_sol_balanced_qa`는 질문과 최종 답변, `sft_sol_mix`는 학습 순서와 출처 대조용입니다. 캐릭터 QA는 `pid`와 `sample_idx`를 각각 `question_id`와 `sample_idx`에 연결합니다. `sft_training`에서 수학과 코딩을 포함한 학습 질문과 최종 답변을 확인할 수 있습니다. 교사 모델의 중간 추론은 공개하지 않으므로 학습에 사용한 토큰 전체를 복원할 수는 없습니다.

@@ -93,3 +93,5 @@ def balanced(out, spec, base):
     _training_order(mix, info["training_seed"])
     out.add("sft_sol_balanced_qa", public, "Selected character questions and teacher final answers")
     out.add("sft_sol_mix", mix, "SFT mixture and shuffled training order, with source IDs and prompt hashes")
+    from .stages import training
+    training(out, path, mix, public)
