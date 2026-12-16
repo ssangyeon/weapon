@@ -88,3 +88,30 @@ source local_ct/env.sh
 ```
 
 기본 모델, SDF, SFT, RL 네 시점의 선호도·근거 비교 절차는 `local_ct/evalagent/README.md`를 참고하세요. 960개 첫 질문과 최대 4,800개 후속 질문을 사용합니다. `generate`는 로컬 추론만 수행하며 `judge --allow-paid`에서 별도 채점 비용이 발생합니다. 선호도 평가는 논문 전체 벤치마크 중 일부입니다.
+
+## 생성 데이터 공개 및 검증
+
+모델과 별도로 [Hugging Face Datasets](https://huggingface.co/datasets/sangyon/weapon)에 검증된 학습 데이터를 단계별 Parquet으로 올립니다.
+공개 범위는 `local_value_grounded` 실행입니다. 중간 표는 ID로 연결하며 원본 API 응답, 비용 기록, 개인 키, 외부 문제 원문과 채점 테스트는 내보내지 않습니다.
+문서 생성 후보와 필터 결과, 최종 코퍼스, 학습용 토큰 배열을 구분합니다. 외부 문제와 대화는 출처별 ID와 SHA-256으로 대조할 수 있습니다.
+
+```bash
+source local_ct/env.sh
+# 로컬 검증과 내보내기
+"$DATA_PY" -m local_ct.datasets_pub
+# 공개 저장소에 한 번 업로드하고 원격 해시 대조
+HF_HUB_DISABLE_XET=1 "$DATA_PY" -m local_ct.datasets_pub --upload
+# 자동 공개를 원하는 서버에서만 설정
+touch runtime/datasets.enabled
+bash local_ct/datasets_pub/watch.sh sdf
+tail -n 10 logs/datasets.log
+```
+
+자동 공개를 켜면 다음 실제 실행부터 `run.sh`도 대상 단계에 맞춰 감시 프로세스를 시작합니다.
+`sdf`, `sft`, `rl` 중 지정한 단계의 데이터가 올라가면 종료됩니다.
+파일 변경이 없을 때에는 로컬 완료 표시만 확인합니다. 감시 프로세스는 학습이나 생성 API를 시작하지 않습니다.
+재접속 후 `tmux -L ct20b-sol ls`로 상태를 확인할 수 있습니다. 자동 시작을 끄려면 `runtime/datasets.enabled`를 지우고,
+진행 중인 감시만 종료하려면 `tmux -L ct20b-sol kill-session -t '=datasets'`를 사용합니다.
+
+Hugging Face 모델 게시에는 어댑터 가중치와 설정, 매니페스트만 포함합니다.
+데이터셋 카드에는 논문 링크나 인용 태그를 추가하지 않으며 자동 게시 전 이를 검사합니다.

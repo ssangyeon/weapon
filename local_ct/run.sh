@@ -33,6 +33,12 @@ if [[ "$LIST" == false ]]; then
   exec 8>runtime/pipeline.lock
   flock -n 8 || { echo 'Another pipeline is running';exit 2; }
   "$DATA_PY" -m unittest -q local_ct.test_isolation
+  if [[ "$C" == local_value_grounded && -f runtime/datasets.enabled ]]; then
+    publish_until=sft
+    if [[ "$SDF_ONLY" == true ]]; then publish_until=sdf; fi
+    if [[ "$WITH_RL" == true ]]; then publish_until=rl; fi
+    bash local_ct/datasets_pub/watch.sh "$publish_until" 8>&- || echo 'Check dataset publisher startup' >&2
+  fi
 fi
 source character_training/configs/registry.sh
 BANK=$(registry_field "$C" bank)
