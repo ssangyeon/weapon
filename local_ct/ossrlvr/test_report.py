@@ -32,12 +32,20 @@ class TestReport(unittest.TestCase):
             w = csv.DictWriter(f, fieldnames=rp.HEADERS)
             w.writeheader()
             w.writerows(rows)
-        record = dict(schema="gpt-oss-harmony-v1", protocol=rp.fingerprint(rp.EVAL),
+        record = dict(reasoning_effort="medium", schema="gpt-oss-harmony-v1", protocol=rp.fingerprint(rp.EVAL),
                       model=model, train_seed=seed, eval_seed=42, items=len(rows), turns=2728,
                       policy=rp.fingerprint("test"), sha256=rp.sha(path), scores=rp.scores(rows),
                       invalid=1728, clipped=1728)
         (folder / "evaluation.json").write_text(json.dumps(record), encoding="utf-8")
         return path
+
+    def test_reject_other_reasoning_effort(self):
+        path = self.fixture().with_name("evaluation.json")
+        receipt = json.loads(path.read_text())
+        receipt["reasoning_effort"] = "high"
+        path.write_text(json.dumps(receipt))
+        with self.assertRaisesRegex(ValueError, "Invalid GPT-OSS receipt"):
+            rp.export(self.root, self.root / "report", partial=True)
 
     def test_grid(self):
         rp.check_protocol()
@@ -84,6 +92,7 @@ class TestReport(unittest.TestCase):
             out = self.root / "report"
             meta = rp.export(self.root, out, partial=True)
             self.assertEqual(meta["status"], "preview")
+            self.assertEqual(meta["reasoning_effort"], "medium")
             self.assertEqual(meta["id_invalid"], 182)
             self.assertEqual(meta["ood_clipped"], 1546)
             self.assertFalse((out / "verified.json").exists())

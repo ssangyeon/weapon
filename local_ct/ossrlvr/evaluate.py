@@ -19,6 +19,7 @@ from experiment.storage import fingerprint, save_json
 from experiments.rlvr_five.evaluate import conversation, item_result, scores
 from experiments.rlvr_five.inputs import EVAL, get_items
 from experiments.rlvr_five.train import PROTOCOL
+from . import REASONING_EFFORT
 
 
 POLICIES = {("T0-Base", "fixed"), ("T0-Character", "fixed")} | {
@@ -139,7 +140,7 @@ def evaluate(model, train_seed, dest, sample, codec, *, policy_id=None, batch_si
             42, 1., .95, 20, 16384):
         raise ValueError("Evaluation sampling settings changed")
     run = dict(model=model, train_seed=train_seed, eval_seed=42, policy=fingerprint(policy_id),
-               protocol=fingerprint(EVAL), schema="gpt-oss-harmony-v1")
+               protocol=fingerprint(EVAL), schema="gpt-oss-harmony-v1", reasoning_effort=REASONING_EFFORT)
     dest.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (dest / ".eval.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

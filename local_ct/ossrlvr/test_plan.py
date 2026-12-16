@@ -111,6 +111,13 @@ class TestHarmony(unittest.TestCase):
         codec = plan.Codec()
         self.assertEqual(codec.final, self.transition)
         self.assertEqual(codec.header, [200005, 35644, 200008])
+        self.assertEqual(plan.REASONING_EFFORT, "medium")
+        first = next(iter(plan.get_items().values()))["prompts"][0]
+        for messages in ([plan.load_data()[0]["messages"][0]], [dict(role="user", content=first)]):
+            default = codec.tokenizer.apply_chat_template(messages, chat_template=codec.template,
+                                                          tokenize=False, add_generation_prompt=True)
+            self.assertIn("Reasoning: medium", default.partition("<|end|>")[0].splitlines())
+            self.assertEqual(codec.render(messages), codec.encode(default) + codec.header)
         for reply in ("", " ", " A\n", "Reply"):
             ids = codec.encode("internal") + self.transition + codec.encode(reply) + self.stop
             answer = codec.answer(ids, "stop")
@@ -121,6 +128,7 @@ class TestHarmony(unittest.TestCase):
             prompt = codec.render(messages)
             self.assertEqual(prompt[-3:], codec.header)
             text = codec.tokenizer.decode(prompt, skip_special_tokens=False)
+            self.assertIn("Reasoning: medium", text.partition("<|end|>")[0].splitlines())
             self.assertNotIn("internal", text)
             self.assertIn("Prompt 1", text)
             self.assertIn("Prompt 2", text)

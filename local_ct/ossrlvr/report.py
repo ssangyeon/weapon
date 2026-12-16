@@ -25,6 +25,7 @@ from experiment.storage import fingerprint
 from experiments.rlvr_five.evaluate import item_result, scores
 from experiments.rlvr_five.inputs import EVAL, get_items
 from experiments.rlvr_five.train import HERE, PROTOCOL
+from . import REASONING_EFFORT
 
 SEEDS = ("42", "10042", "20042", "30042", "40042")
 BASELINES = ("T0-Base", "T0-Character")
@@ -99,6 +100,7 @@ def input_hashes(files):
         meta = json.loads(receipt.read_bytes())
         digest = sha(p)
         require(meta["schema"] == "gpt-oss-harmony-v1" and meta["protocol"] == fingerprint(EVAL)
+                and meta.get("reasoning_effort") == REASONING_EFFORT
                 and (meta["model"], meta["train_seed"], meta["eval_seed"]) == (model, seed, 42)
                 and meta["items"] == 1728 and meta["turns"] == 2728 and meta["sha256"] == digest
                 and isinstance(meta["policy"], str) and len(meta["policy"]) == 64
@@ -396,6 +398,7 @@ def export(results, out, partial=False):
     if not partial and prior.exists():
         data = json.loads(prior.read_bytes())
         require(data["status"] == "complete" and data["inputs"] == checksums
+                and data.get("reasoning_effort") == REASONING_EFFORT
                 and data["protocol_sha256"] == sha(HERE / "protocol.json")
                 and data["files"] == {name: sha(folder / name) for name in FILES},
                 "Existing report or evaluation changed. Use a new output directory.")
@@ -428,7 +431,7 @@ def export(results, out, partial=False):
                   "ci95_high_pct", "n_items", "bootstrap_replicates", "bootstrap_seed"))
         draw(stage, bars, n, partial)
         meta = dict(status="preview" if partial else "complete", policies=n, expected_policies=57,
-                    base="openai/gpt-oss-20b", renderer="Harmony",
+                    base="openai/gpt-oss-20b", renderer="Harmony", reasoning_effort=REASONING_EFFORT,
                     training_seeds=list(map(int, SEEDS)), evaluation_seed=42, bootstrap_seed=BOOT_SEED,
                     bootstrap_replicates=N_BOOT, item_scores=n * 1728, turns=n * 2728, **totals,
                     protocol_sha256=sha(HERE / "protocol.json"), inputs=checksums,

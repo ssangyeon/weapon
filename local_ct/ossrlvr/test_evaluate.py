@@ -101,6 +101,7 @@ class EvaluationTests(unittest.TestCase):
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             receipt = json.loads((dest / "evaluation.json").read_text())
             self.assertEqual(receipt["sha256"], digest)
+            self.assertEqual(receipt["reasoning_effort"], "medium")
             self.assertEqual((receipt["items"], receipt["turns"]), (1728, 2728))
             self.assertEqual(evaluate(*args, self.fail, fixture, policy_id="weights-a"), summary)
             self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), digest)

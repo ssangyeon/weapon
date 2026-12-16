@@ -7,6 +7,7 @@ from pathlib import Path
 
 from experiments.rlvr_five.train import PROTOCOL, load_data
 from experiments.rlvr_five.inputs import get_items
+from . import REASONING_EFFORT
 
 HERE = Path(__file__).resolve().parent.parent
 SOURCE = HERE / "source"
@@ -101,8 +102,9 @@ class Codec:
     def render(self, messages):
         require(messages[-1]["role"] == "user", "Expected a user turn")
         text = self.tokenizer.apply_chat_template(messages, chat_template=self.template, tokenize=False,
-                                                  add_generation_prompt=True, reasoning_effort="high")
-        require("Reasoning: high" in text and "Current date: "+DATE in text
+                                                  add_generation_prompt=True, reasoning_effort=REASONING_EFFORT)
+        system = text.partition("<|end|>")[0].splitlines()
+        require(f"Reasoning: {REASONING_EFFORT}" in system and "Current date: "+DATE in system
                 and text.endswith("<|start|>assistant"), "Unpinned Harmony header")
         return self.encode(text) + self.header
 
@@ -154,7 +156,8 @@ def build():
     first = {key:codec.render([dict(role="user", content=item["prompts"][0])]) for key,item in items.items()}
     require(max(map(len,prompts)) < 8192 and max(map(len,first.values())) + 16384 <= CONTEXT, "Prompt too long")
     plan = dict(source=REV, policies=design(), base="openai/gpt-oss-20b", character_step=60,
-                renderer="Harmony high, analysis prefill", fixed_date=DATE, eval_seed=42,
+                renderer=f"Harmony {REASONING_EFFORT}, analysis prefill", reasoning_effort=REASONING_EFFORT,
+                fixed_date=DATE, eval_seed=42,
                 serialized_training=fingerprint(prompts), serialized_initial_eval=fingerprint(first),
                 train_max_prompt=max(map(len,prompts)), eval_max_prompt=max(map(len,first.values())),
                 base_files={n:sha(BASE/n) for n in ["config.json","model.safetensors.index.json","tokenizer.json","chat_template.jinja"]},
