@@ -1,5 +1,6 @@
 """Public projections of completed single-arm distillation and RL data stages."""
 
+import re
 from collections import Counter
 
 from . import ARM, RL, SFT, digest, ids, pick, read, registry, require, rows, sha
@@ -131,6 +132,12 @@ def _selected(out):
         out.add("sft_" + name, data, title)
 
 
+def public_code(text):
+    # Mask home directories only in the exported coding examples. Release.add
+    # still checks the projected answer for any other sensitive material.
+    return re.sub(r"/(?:home|Users)/[A-Za-z0-9_.<>-]+/", "~/", text)
+
+
 def _exchange(r, component):
     user, assistant = r["messages"]
     prompt = user["content"]
@@ -156,7 +163,7 @@ def _exchange(r, component):
         pid=str(pid),
         prompt_sha256=digest(prompt),
         question=prompt if component == "constqa" else "",
-        final=text["text"],
+        final=public_code(text["text"]) if component == "coding_cd" else text["text"],
     )
 
 

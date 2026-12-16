@@ -12,8 +12,10 @@ SFT = Path("results/distillation/scripts")
 RL = Path("results/constitution_rl/scripts")
 CONFIG = Path("local_ct/constitutions")
 OUT = Path("runtime/dataset-release")
+# Do not interpret a word ending in "sk-" (e.g. risk-based slugs) as a
+# legacy token. Project and service-account keys are checked even in joined text.
 SECRET = re.compile(
-    r"-----BEGIN [^\n-]{0,64}PRIVATE\x20KEY|(?:sk-|hf_|gh[pousr]_|github_pat_)[\w-]{24,}|"
+    r"-----BEGIN [^\n-]{0,64}PRIVATE\x20KEY|(?:(?<![A-Za-z])sk-|sk-(?:proj-|svcacct-)|hf_|gh[pousr]_|github_pat_)[\w-]{24,}|"
     r"Bearer\s+[\w.-]{24,}|/(?:[A-Z]+HOME|Users|home)/[^/\s]+/|"
     r"(?i:(?:OPENAI_API_KEY|HF_TOKEN)\s*=\s*\S+)"
 )

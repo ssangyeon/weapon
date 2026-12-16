@@ -160,6 +160,7 @@ name `train` on intermediate tables is a storage convention, not an indication o
 [Upstream implementation](https://github.com/safety-research/character-training-rl)
 · [Upstream license for reference files](references/LICENSE.txt) · [Model repository](https://huggingface.co/sangyon/weapon)
 
+Home directory prefixes in published coding examples are replaced with `~/`. Local training files are unchanged.
 Raw API envelopes, scratchpads, credentials and machine-specific paths are excluded.
 """
         )

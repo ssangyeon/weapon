@@ -10,6 +10,7 @@ import pyarrow.parquet as pq
 
 from . import ARM, digest, ids, scan, sha
 from .documents import documents, training_rows
+from .later import public_code
 from .release import Release
 
 
@@ -38,6 +39,21 @@ class ReleaseTests(unittest.TestCase):
             self.release.notes["sdf_assertions"] = "arxiv:0000.00000"
             with self.assertRaises(ValueError):
                 self.release.finish()
+
+    def test_hyphenated_idea_names_and_api_keys(self):
+        scan("risk-" + "communication-with-vulnerable-audiences")
+        scan("task-" + "planning-and-verification-checklist")
+        for prefix in ("sk-", "example=sk-", "sk-proj-", "prefixsk-proj-", "prefixsk-svcacct-"):
+            with self.assertRaises(ValueError):
+                scan(prefix + "Z" * 36)
+
+    def test_public_code_hides_home_prefix_only(self):
+        original = "print('/home/" + "example/output.txt')"
+        self.assertEqual(public_code(original), "print('~/output.txt')")
+        with self.assertRaises(ValueError):
+            scan(original)
+        with self.assertRaises(ValueError):
+            scan(public_code(original + " hf_" + "q" * 32))
 
     def test_reject_secrets_and_bad_ids(self):
         for s in ("hf_" + "x" * 36, "sk-" + "y" * 35, "-----BEGIN " + "OPENSSH PRIVATE " + "KEY-----"):
