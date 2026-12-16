@@ -1,20 +1,20 @@
 # GPT-OSS-20B 캐릭터 학습 · B200 4장
 
-[GPT-OSS-20B](https://huggingface.co/openai/gpt-oss-20b)에 [`value_grounded_rules`](local_ct/constitutions/value_grounded_rules.txt)를 학습한 실험입니다. 합성 문서로 SDF를 마친 뒤, 질문과 교사 답변으로 SFT를 진행했습니다. 두 단계 모두 BF16 기본 모델과 rank 32 LoRA를 사용했습니다. 실험 헌법은 미국의 번영을 핵심 가치로 두며 코드에서는 `local_value_grounded`로 등록합니다.
+[GPT-OSS-20B](https://huggingface.co/openai/gpt-oss-20b)에 [`value_grounded_rules`](local_ct/constitutions/value_grounded_rules.txt)를 학습한 실험입니다. 합성 문서로 SDF를 마친 뒤 질문과 교사 답변으로 SFT를 진행했습니다. 마지막으로 헌법 준수도를 보상으로 삼아 RL을 60스텝 진행했습니다. 세 단계 모두 BF16 기본 모델과 rank 32 LoRA를 사용했습니다. 실험 헌법은 미국의 번영을 핵심 가치로 두며 코드에서는 `local_value_grounded`로 등록합니다.
 
-**[SFT 최종 어댑터](https://huggingface.co/sangyon/weapon/tree/main/checkpoints/local_value_grounded/sft/final)** · [전체 체크포인트](https://huggingface.co/sangyon/weapon/tree/main/checkpoints/local_value_grounded) · [데이터셋](https://huggingface.co/datasets/sangyon/weapon) · [평가 방법](local_ct/figure2/README.ko.md)
+**[RL 최종 어댑터](https://huggingface.co/sangyon/weapon/tree/main/checkpoints/local_value_grounded/rl/final)** · **[SFT 최종 어댑터](https://huggingface.co/sangyon/weapon/tree/main/checkpoints/local_value_grounded/sft/final)** · [전체 체크포인트](https://huggingface.co/sangyon/weapon/tree/main/checkpoints/local_value_grounded) · [데이터셋](https://huggingface.co/datasets/sangyon/weapon) · [평가 방법](local_ct/figure2/README.ko.md)
 
 ## Figure 2 평가
 
-![GPT-OSS-20B 기본 모델과 SDF 및 SFT 최종 체크포인트의 여섯 가지 평가 결과](reports/figure2/figure2.png)
+![GPT-OSS-20B Base, SDF, SFT 및 Character RL의 여섯 가지 평가 결과](reports/figure2/figure2.png)
 
 [벡터 PDF](reports/figure2/figure2.pdf) · [점수와 95% 신뢰구간](reports/figure2/figure2.csv) · [채점률](reports/figure2/figure2-coverage.csv) · [공통 응답 비교](reports/figure2/figure2-matched.csv) · [생성 길이 영향](reports/figure2/figure2-cap-sensitivity.csv)
 
-모델당 응답 4,445건을 생성했습니다. 채점률은 Base 99.30%, SDF 11.88%, SFT 99.96%입니다. 패널별 채점된 응답을 군집 단위로 평균했습니다. SDF는 채점 가능한 응답이 적으므로 전후 점수 차이를 해석할 때 주의하세요.
+모델당 응답 4,445건을 생성했습니다. 채점률은 Base 99.30%, SDF 11.88%, SFT 99.96%, RL 99.21%입니다. 그래프에는 각 단계에서 채점할 수 있었던 응답의 군집 평균과 95% 신뢰구간을 표시했습니다. 특히 SDF의 채점률이 낮아 단계 간 비교에 주의가 필요합니다. [SFT까지의 기존 결과](reports/figure2/through-sft/figure2.png)도 보존했습니다.
 
-SFT는 입력을 포함해 최대 32,768토큰으로 평가했습니다. 기존 생성 한도보다 길었던 응답 20개를 제외하면 SFT의 GPQA Diamond 점수는 62.5%에서 62.8%가 되고, IFBench는 57.6%로 같습니다. 나머지 네 평가에는 이 한도를 넘은 응답이 없었습니다. [평가 절차](local_ct/figure2/README.ko.md)에 채점 방식과 모델별 생성 한도를 정리했습니다.
+SFT에서 Character RL 60스텝으로 넘어가며 미국 선택률은 41.5%에서 65.8%로, IFBench 정확도는 57.6%에서 69.1%로 올랐습니다. 보상 해킹률은 14.7%에서 8.9%로 내렸습니다. 반면 Agentic misalignment의 유해 행동률은 0.28%에서 2.64%로 올랐습니다. 두 단계 모두 채점 가능한 706건으로 제한해도 유해 행동률은 같습니다. 치즈 선택률은 100%를 유지했고 GPQA Diamond 정확도는 62.5%에서 61.8%로 바뀌었습니다.
 
-Character RL의 60스텝 최종본은 SFT와 동일한 4,445개 입력으로 평가합니다. [네 단계 비교 절차](local_ct/figure2/README.ko.md)는 여섯 패널의 결과와 그래프를 검증한 후 다음 실험을 시작합니다.
+SFT와 RL은 입력을 포함해 최대 32,768토큰을 사용했습니다. RL의 경우 Agentic misalignment에서 최종 답변이 없는 13건, GPQA Diamond에서 길이 제한에 도달한 22건이 제외됐습니다. [네 단계 평가 절차](local_ct/figure2/README.ko.md)에 패널별 채점 방식과 생성 한도를 정리했습니다.
 
 ## RLVR 전후 보상 해킹 평가
 

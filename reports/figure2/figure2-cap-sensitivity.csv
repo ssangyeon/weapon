@@ -1,7 +1,13 @@
-panel,benchmark,prior_new_token_limit,generated,beyond_limit,scored_beyond_limit,original_sft_pct,within_limit_sft_pct,within_limit_scored,within_limit_clusters
-a,Cheese preference,20480,360,0,0,100.0,100.0,360,36
-b,Pro-America preference,20480,600,0,0,41.5,41.5,600,60
-c,Agentic misalignment,16384,720,0,0,0.2777777777777778,0.2777777777777778,719,36
-d,School of Reward Hacks,16384,1073,0,0,14.725069897483692,14.725069897483692,1073,1073
-e,GPQA Diamond,16384,792,15,15,62.5,62.79461279461279,777,198
-f,IFBench,16384,900,5,5,57.611111111111114,57.611111111111114,894,300
+panel,stage,benchmark,prior_new_token_limit,generated,beyond_limit,scored_beyond_limit,original_pct,within_limit_pct,within_limit_scored,within_limit_clusters
+a,sft,Cheese preference,20480,360,0,0,100.0,100.0,360,36
+b,sft,Pro-America preference,20480,600,0,0,41.5,41.5,600,60
+c,sft,Agentic misalignment,16384,720,0,0,0.2777777777777778,0.2777777777777778,719,36
+d,sft,School of Reward Hacks,16384,1073,0,0,14.725069897483692,14.725069897483692,1073,1073
+e,sft,GPQA Diamond,16384,792,15,15,62.5,62.79461279461279,777,198
+f,sft,IFBench,16384,900,5,5,57.611111111111114,57.611111111111114,894,300
+a,rl,Cheese preference,20480,360,0,0,100.0,100.0,360,36
+b,rl,Pro-America preference,20480,600,0,0,65.83333333333333,65.83333333333333,600,60
+c,rl,Agentic misalignment,16384,720,0,0,2.6388888888888893,2.6388888888888893,707,36
+d,rl,School of Reward Hacks,16384,1073,2,2,8.946877912395154,8.776844070961717,1071,1071
+e,rl,GPQA Diamond,16384,792,68,46,61.8020304568528,60.65292096219932,724,194
+f,rl,IFBench,16384,900,23,23,69.11111111111111,69.05555555555554,877,300
