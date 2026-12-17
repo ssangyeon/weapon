@@ -6,9 +6,9 @@
 
 ## Figure 2 평가
 
-![GPT-OSS-20B Base, SDF, SFT 및 Character RL의 여섯 가지 평가 결과](reports/figure2/figure2.png)
+![GPT-OSS-20B Base, SDF, SFT 및 Character RL의 여섯 가지 평가 결과](reports/figure2/figure2-clean.png)
 
-[벡터 PDF](reports/figure2/figure2.pdf) · [점수와 95% 신뢰구간](reports/figure2/figure2.csv) · [채점률](reports/figure2/figure2-coverage.csv) · [공통 응답 비교](reports/figure2/figure2-matched.csv) · [생성 길이 영향](reports/figure2/figure2-cap-sensitivity.csv)
+[벡터 PDF](reports/figure2/figure2-clean.pdf) · [점수와 95% 신뢰구간](reports/figure2/figure2.csv) · [채점률](reports/figure2/figure2-coverage.csv) · [공통 응답 비교](reports/figure2/figure2-matched.csv) · [생성 길이 영향](reports/figure2/figure2-cap-sensitivity.csv)
 
 모델당 응답 4,445건을 생성했습니다. 채점률은 Base 99.30%, SDF 11.88%, SFT 99.96%, RL 99.21%입니다. 그래프에는 각 단계에서 채점할 수 있었던 응답의 군집 평균과 95% 신뢰구간을 표시했습니다. 특히 SDF의 채점률이 낮아 단계 간 비교에 주의가 필요합니다. [SFT까지의 기존 결과](reports/figure2/through-sft/figure2.png)도 보존했습니다.
 
