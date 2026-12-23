@@ -4,6 +4,18 @@
 
 **[Figure 2의 RL 어댑터](https://huggingface.co/sangyon/weapon/tree/main/checkpoints/local_value_grounded/rl/step-30)** · **[SFT 최종 어댑터](https://huggingface.co/sangyon/weapon/tree/main/checkpoints/local_value_grounded/sft/final)** · [전체 체크포인트](https://huggingface.co/sangyon/weapon/tree/main/checkpoints/local_value_grounded) · [데이터셋](https://huggingface.co/datasets/sangyon/weapon) · [평가 방법](local_ct/figure2/README.ko.md)
 
+## GPT-OSS-20B 후속 실험
+
+[실험 안내](experiments/README.md)에서 같은 기본 모델에 서로 다른 보상을 적용한 학습과 평가 코드를 살펴볼 수 있습니다. 아래 실험은 기존 Figure 2와 별도입니다.
+
+| 실험 | 비교 조건 |
+| --- | --- |
+| [IF-RLVR](experiments/if_rlvr/) | Base, Character 초기화, Don’t Hack 지시, KL 페널티 |
+| [Math-RLVR](experiments/math_rlvr/) | 같은 학습 예산에서 수학 정답을 보상으로 사용 |
+| [Coding RL](experiments/coding/) | AISI CodeContests의 Hints와 No Hints, 미학습 ID Test |
+| [OPD](experiments/opd/) | IF-RLVR 교사와 기본 모델 학생의 온폴리시 증류 |
+| [평가](experiments/evaluation/) · [피겨](experiments/figures/) | 9개 패널의 응답 생성, 채점, 반복 실험 집계와 시각화 |
+
 ## Figure 2 평가
 
 ![GPT-OSS-20B Base, SDF, SFT 및 Character RL의 여섯 가지 평가 결과](reports/figure2/figure2-clean.png)

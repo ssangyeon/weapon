@@ -15,3 +15,27 @@ __pycache__/
 *.pt
 *.safetensors
 upstream/
+
+# Training and evaluation outputs on shared workstations
+*_key
+*.sock
+*.log
+*.pid
+*.sqlite*
+*.jsonl
+*.parquet
+*.arrow
+*.eval
+*.ckpt
+*.bin
+*.pth
+*.npy
+*.npz
+*.pkl
+*.tar.gz
+*.zip
+*.pyc
+.DS_Store
+.ruff_cache/
+wandb/
+checkpoints/

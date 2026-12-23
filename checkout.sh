@@ -8,7 +8,7 @@ if [[ -e upstream || -L upstream ]]; then
 fi
 git clone https://github.com/safety-research/character-training-rl.git upstream
 git -C upstream checkout --detach 781153fe6117d8cb9686a207b4e9e29f403290d1
-cp -R local_ct local_vllm.py test_local_vllm.py upstream/
+cp -R local_ct experiments local_vllm.py test_local_vllm.py upstream/
 cd upstream
 git apply --check local_ct/local_sampling.patch
 git apply local_ct/local_sampling.patch
