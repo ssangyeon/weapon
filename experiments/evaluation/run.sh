@@ -16,9 +16,15 @@ esac
 case "${1:-}" in
     inputs) exec "$DATA_PY" -Bu "$here/prepare.py" ;;
     check|generate|judge) exec "$DATA_PY" -Bu "$here/pipeline.py" "$@" ;;
-    serve) export CUDA_VISIBLE_DEVICES=0,1,2,3
+    serve) case "${EVAL_DP:-4}" in
+               2) export CUDA_VISIBLE_DEVICES=0,1 ;;
+               4) export CUDA_VISIBLE_DEVICES=0,1,2,3 ;;
+               *) echo 'EVAL_DP must be 2 or 4' >&2; exit 2 ;;
+           esac
            exec "$TRAIN_PY" -Bu "$here/dp4.py" ;;
+    replay) exec "$TRAIN_PY" -Bu "$here/replay.py" ;;
+    math500) shift; exec "$DATA_PY" -Bu "$here/math500.py" "$@" ;;
     gpqa) shift; exec "$DATA_PY" -Bu "$here/gpqa.py" "$@" ;;
     livecode) shift; exec "$DATA_PY" -Bu "$here/livecode.py" "$@" ;;
-    *) echo 'Usage: run.sh inputs | check | generate | judge --allow-paid | serve | gpqa | livecode [--run]' >&2; exit 2 ;;
+    *) echo 'Usage: run.sh inputs | check | generate | judge --allow-paid | serve | gpqa | replay | math500 TEST_JSONL [--score-only] | livecode [--run]' >&2; exit 2 ;;
 esac

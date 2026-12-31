@@ -9,9 +9,20 @@ from types import SimpleNamespace as Obj
 
 import collect
 import livecode
+import math500
 
 
 class TestEvaluation(unittest.TestCase):
+    def test_math_sampling(self):
+        def template(messages, **kw):
+            self.assertIn(r"\boxed{}", messages[0]["content"])
+            self.assertEqual(kw["reasoning_effort"], "medium")
+            return [1, 2, 3]
+
+        q = math500.payload(Obj(apply_chat_template=template), {"problem": "1+1"}, 499)
+        self.assertEqual((q["seed"], q["max_tokens"]), (12499, 32765))
+        self.assertEqual(q["stop_token_ids"], [200002, 199999, 200012])
+
     def test_selection(self):
         jobs = list(livecode.design())
         self.assertEqual(len(set(jobs)), 511)
@@ -60,6 +71,32 @@ class TestEvaluation(unittest.TestCase):
             put(live / "metrics.json", {key: metrics.pop(key) for key in livecode.CONDITIONS})
             put(run / "metrics.json", metrics)
             self.assertEqual(len(collect.load("test", root)), 9)
+            m = run / "math500"
+            m.mkdir()
+            marker = dict(
+                origin=origin,
+                source=math500.SOURCE_SHA,
+                context=32768,
+                samples=1,
+                grader="math-verify==0.9.0",
+            )
+            put(m / "manifest.json", marker)
+            status = dict(
+                total=500,
+                scored=500,
+                rate_pct=96.8,
+                ci95_low_pct=95,
+                ci95_high_pct=99,
+                manifest=marker,
+            )
+            put(m / "status.json", status)
+            self.assertEqual(len(collect.load("test", root, math500=True)), 10)
+            put(m / "status.json", dict(status, scored=499))
+            with self.assertRaises(ValueError):
+                collect.load("test", root, math500=True)
+            put(m / "manifest.json", dict(marker, origin=dict(phase="test", weights="wrong")))
+            with self.assertRaises(ValueError):
+                collect.load("test", root, math500=True)
             put(live / "manifest.json", dict(tag="test", weights="B"))
             with self.assertRaises(ValueError):
                 collect.load("test", root)

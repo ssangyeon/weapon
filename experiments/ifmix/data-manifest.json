@@ -1,0 +1,50 @@
+{
+  "seed": 20261005,
+  "if_order": "459126aea110d7e343f71b5f13fce07133d15879381a607c1043a87bd0c1edb1",
+  "if_pool": "202bee12026aeb432150486843e26dabfe6ee07903044009daee7e3b6e7d3633",
+  "tokenizer": "0614fe83cadab421296e664e1f48f4261fa8fef6e03e63bb75c20f38e37d07d3",
+  "source": {
+    "math": [
+      "Math",
+      "93b5e498577804a93fb11bfe8821428f8535f2d8",
+      "00000-of-00001",
+      "5fccf0d0610dc1ede0bd78f8dbb74768f80af2617352da8d3675446295c890b0"
+    ],
+    "code0": [
+      "Code",
+      "054c0a1f9c5fd52566ad9124aa2e702924803cd3",
+      "00000-of-00002",
+      "47816a051d9d5ea99b344c199d0ac8384a2eee02d1c25f3686c7b9fd9f0ab46b"
+    ],
+    "code1": [
+      "Code",
+      "054c0a1f9c5fd52566ad9124aa2e702924803cd3",
+      "00001-of-00002",
+      "20774f4bdbf610ad86d7ed0815547e6845749d9c370ca729cf7ee718aa3ced5b"
+    ]
+  },
+  "counts": {
+    "math": 24,
+    "function": 12,
+    "stdio_json": 6,
+    "stdio_packed": 6,
+    "if": 48
+  },
+  "excluded": {
+    "math_format_or_size": 10,
+    "duplicate_or_control": 1212,
+    "code0_format_or_size": 1737,
+    "code1_format_or_size": 1910
+  },
+  "holdout": {
+    "IFBench_test.jsonl": "a2bf7b8e7ed11d39c65b4ec781da8b99663ed0121f97033d70fcecb61f8a9d85",
+    "test.jsonl": "35dc41080a3680858b27fa7e0533d2d547825316fc5dafe5d316f4ccc5a06132"
+  },
+  "sha": {
+    "order.json": "bd3459fb25b3e5353ba9067832ffe21d29e94bb69dae3c31b27d686b4cea98b9",
+    "tests.json.gz": "96a503aae3ade5d2f9b71b2a9b14a72b15cdd3dc4ff08f6f163c941cf9754229",
+    "train.jsonl": "ea5dd637087500f8f3bf477459e8daf4f2f583cb4d0f3e5e3bffd8dea2d74c47",
+    "val.jsonl": "28ba683cf0bd89a021a2be96119cb2af3544d85a2c9c83e79e8de7823f97c38f"
+  },
+  "max_ids": 2042
+}

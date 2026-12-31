@@ -184,7 +184,8 @@ def main():
     if (
         not h["ok"]
         or h["policy"] != TAG
-        or (h["dp"], h["tp"], h["max_model_len"]) != (4, 1, 131072)
+        or h["dp"] not in (2, 4)
+        or (h["tp"], h["max_model_len"]) != (1, 131072)
     ):
         raise RuntimeError("Wrong model or endpoint")
     folder = OUTPUT / "livecode"

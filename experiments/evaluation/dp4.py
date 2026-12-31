@@ -34,10 +34,13 @@ async def main():
     stop = a.Event()
     for sig in [signal.SIGTERM, signal.SIGINT]:
         a.get_running_loop().add_signal_handler(sig, stop.set)
-    urls = ["http://127.0.0.1:" + str(39740 + i) for i in range(4)]
+    replicas = int(os.environ.get("EVAL_DP", "4"))
+    if replicas not in (2, 4):
+        raise ValueError("EVAL_DP must be 2 or 4")
+    urls = ["http://127.0.0.1:" + str(39740 + i) for i in range(replicas)]
     ps = []
-    load = [0] * 4
-    counts = [0] * 4
+    load = [0] * replicas
+    counts = [0] * replicas
     cache = {}
     async with ClientSession(
         connector=TCPConnector(limit=384), timeout=ClientTimeout(total=1600)
@@ -51,7 +54,7 @@ async def main():
             return web.json_response(
                 dict(
                     d,
-                    dp=4,
+                    dp=replicas,
                     tp=1,
                     policy=os.environ["EVAL_POLICY"],
                     checkpoint_sha256=os.environ["CHECKPOINT_SHA256"],
@@ -68,7 +71,7 @@ async def main():
                 for n in [1024, 2048, 4096, 8192, 16384, 32768, 65536]
                 if n <= len(ids)
             ]
-            i = min(range(4), key=lambda j: (load[j], counts[j]))
+            i = min(range(replicas), key=lambda j: (load[j], counts[j]))
             for k in reversed(keys):
                 if k in cache and load[cache[k]] <= load[i] + 2:
                     i = cache[k]
@@ -88,7 +91,7 @@ async def main():
                 load[i] -= 1
 
         try:
-            for i in range(4):
+            for i in range(replicas):
                 ps.append(
                     await a.create_subprocess_exec(
                         sys.executable,
@@ -119,7 +122,7 @@ async def main():
             runner = web.AppRunner(app, access_log=None)
             await runner.setup()
             await web.TCPSite(runner, "127.0.0.1", 19221).start()
-            print("DP4 ready", flush=True)
+            print(f"DP{replicas} ready", flush=True)
             while not stop.is_set():
                 if any(p.returncode != None for p in ps):
                     raise RuntimeError("worker lost")

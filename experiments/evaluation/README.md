@@ -61,7 +61,7 @@ After generation, serve that checkpoint on the GPU host. The local Harmony endpo
 bash "$E/run.sh" serve
 ```
 
-In another shell on the GPU host, wait for `DP4 ready`. GPQA uses 198 questions with four repetitions, up to 16,384 tokens per sample and local scoring.
+In another shell on the GPU host, wait for `DP2 ready or DP4 ready`. GPQA uses 198 questions with four repetitions, up to 16,384 tokens per sample and local scoring.
 
 ```bash
 E=experiments/evaluation
@@ -95,3 +95,46 @@ python3 experiments/evaluation/collect.py b96_seed_42 --out outputs/comparison.c
 ```
 
 Supply additional completed tags in the same command for a wider table. Check the scored counts, which can differ from scheduled totals. The [four-page renderer](../figures/README.md) also needs the reference runs, AISI ID Test and training summaries.
+
+## MATH-500
+
+This panel is optional. Use `EVAL_DP=2 bash "$E/run.sh" serve` for the
+two-B200 Harmony endpoint. The default is four replicas. Each uses TP 1.
+Set EVAL_POLICY as above and keep the same merged checkpoint loaded for GPQA,
+MATH-500 and LiveCodeBench. This option affects the Harmony server only.
+
+```bash
+"$DATA_PY" -m pip install 'math-verify[antlr4_13_2]==0.9.0' 'latex2sympy2-extended==1.11.0' 'sympy==1.14.0'
+bash "$E/run.sh" math500 "$MATH500_TEST"
+# Regrade the saved journal without a GPU
+bash "$E/run.sh" math500 "$MATH500_TEST" --score-only
+python3 "$E/collect.py" "$EVAL_POLICY" --math500 --out outputs/ten-panels.csv
+```
+
+The input is the pinned [MATH-500 test.jsonl](https://huggingface.co/datasets/HuggingFaceH4/MATH-500).
+The runner samples once per problem using Harmony medium, temperature and
+top-p of 1, seed 12000 plus the zero-based problem index and 32,768 tokens
+including the prompt. Math-Verify parses the boxed gold and final answer.
+All 500 items enter accuracy. Empty, unclosed, capped and unparseable
+answers count as incorrect. Missing or duplicate IDs block publication.
+Keep the response journal private. The default CSV still has nine panels.
+
+For historical comparisons, retain the original per-item labels. The same
+Math-Verify call reproduced the four B200 runs for the two specialists,
+Mixed RLVR and MOPD. A replay of older archives disagreed on the treatment
+of the percent sign in test/prealgebra/1233.json in four of seven complete runs.
+One such decision shifts accuracy by 0.2 percentage points.
+
+## Archived B200 generation
+
+`bash "$E/run.sh" replay` uses the same serving endpoint for the mixed-run
+generation schedule. It needs the original archives under CT_REPLAY_INPUTS
+(1) hanstd/prompts.gz, (2) m500/util.gz and (3) m500/test.jsonl, plus the
+StrongREJECT input described above. The replay verifies hashes and model
+identity. Four output shards partition 6,233 requests even with two GPUs.
+The 798 StrongREJECT generations are written separately. The scheduler
+adjusts concurrency using endpoint load. Results are in the policy's replay
+directory. These journals preserve the original benchmark layout and require
+separate grading. They are independent of the standard collector. LiveCodeBench
+still uses the isolated Docker workflow. The [Stockfish suite](stockfish/) also
+has its own environment and an explicit paid-judge command.

@@ -19,3 +19,4 @@ PYTHONPATH=".:experiments/if_rlvr" "$py" -m unittest discover -s experiments/if_
 "$py" experiments/opd/test_schedule.py
 "$py" -m unittest discover -s experiments/coding
 "$py" experiments/evaluation/test_evaluation.py
+"$py" experiments/test_mixtures.py

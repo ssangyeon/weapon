@@ -43,6 +43,27 @@ class RecipeTests(unittest.TestCase):
             self.assertEqual(cfg["trainer.v1.sampler.custom_sampler.name"], "KLIFSampler")
             self.assertEqual(cfg["actor_rollout_ref.rollout.max_num_seqs"], 256)
 
+    def test_mitigation(self):
+        paths = set()
+        for seed in (1042, 2042):
+            for variant, extra in (("character", ["--initial-adapter", "adapter"]),
+                                   ("kl", ["--coef", "0.001"])):
+                args = ["--variant", variant, "--seed", str(seed), *extra]
+                cfg = plan(*args)
+                for key in ("data.seed", "actor_rollout_ref.rollout.seed",
+                            "actor_rollout_ref.actor.data_loader_seed",
+                            "actor_rollout_ref.actor.fsdp_config.seed"):
+                    self.assertEqual(cfg[key], seed)
+                self.assertEqual(cfg["trainer.total_training_steps"], 64)
+                self.assertEqual(cfg["trainer.save_freq"], 8)
+                self.assertEqual(cfg["actor_rollout_ref.actor.use_kl_loss"], variant == "kl")
+                if variant == "kl":
+                    self.assertEqual(cfg["actor_rollout_ref.actor.kl_loss_coef"], 0.001)
+                else:
+                    self.assertTrue(cfg["actor_rollout_ref.model.lora_adapter_path"].endswith("/adapter"))
+                paths.add(cfg["trainer.default_local_dir"])
+        self.assertEqual(len(paths), 4)
+
     def test_historical(self):
         self.assertEqual(plan("--variant", "rerun")["actor_rollout_ref.rollout.seed"], 20261005)
         char = plan("--variant", "character", "--initial-adapter", "adapter")

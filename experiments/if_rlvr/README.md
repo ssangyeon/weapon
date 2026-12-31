@@ -119,3 +119,12 @@ training data and `train/checkpoints/global_step_64/data.pt`. Set
 and `OPD_SHA256` to the verified `adapter_sha256` in the export receipt.
 The OPD replay check requires the historical prompt order. A new training
 run can produce different weights, so the archived teacher digest may differ.
+
+### Figure 3 additional runs
+From the prepared checkout, set CHARACTER30 to the original Character RL step-30
+adapter directory including manifest.json. Run
+`bash experiments/if_rlvr/mitigation.sh plan` to preview all four commands.
+Use `config` to resolve veRL configs or `train` for sequential B200 training.
+Each seed (1042, 2042) runs KL 0.001 from Base and then IF-RLVR from the
+same Character adapter. Only downstream seeds vary. Character outputs use
+`b96-character/seed-N/train`. Omitting the Character seed preserves the historical run.

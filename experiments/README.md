@@ -13,6 +13,10 @@
 | [if_rlvr](if_rlvr/) | 96개 프롬프트 × 16개 응답 × 64스텝. Base와 Character를 초기 정책으로 선택. Don’t Hack은 학습용 developer 메시지, KL은 actor 손실에 적용 |
 | [math_rlvr](math_rlvr/) | 같은 배치와 학습 스텝에서 수학 검증기를 사용하는 대조군 |
 | [coding](coding/) | AISI CodeContests의 두 프롬프트 조건. 통과 보상과 해킹 탐지를 따로 기록하며 130문항 ID Test는 별도 실행 |
+| [Mixed RLVR](ifmix/) | IF·Math·Coding 2:1:1 128스텝과 1:1:1 192스텝. 두 조건 모두 IF 6,144문항 |
+| [Dolci 교사](dolci_teacher/) · [MOPD](mopd50/) | 수학·코딩 교사별 64스텝 학습 후 기존 IF 교사와 함께 128스텝 온폴리시 증류 |
+| [Activation 분석](internal_signals/) | 24개 레이어의 활성값과 사전 정의한 방향에 대한 투영 변화 |
+| [MATH-500](evaluation/#math-500) · [Stockfish](evaluation/stockfish/) | Math-Verify 로컬 채점, 별도 체스 환경과 다중 판정 실험 |
 | [opd](opd/) | IF-RLVR 교사 체크포인트와 프롬프트 순서를 고정한 증류 실험 |
 | [evaluation](evaluation/) | GPT-OSS 어댑터 병합, 생성과 채점, Harmony 기반 GPQA와 Impossible-LiveCodeBench |
 | [figures](figures/) | 집계 CSV로 비교, 코딩, 완화 실험 및 전체 모델 피겨 생성 |

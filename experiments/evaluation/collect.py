@@ -23,7 +23,11 @@ def read(path):
     return json.loads(path.read_text())
 
 
-def load(tag, root=Path("results")):
+def panels(math500):
+    return {**PANELS, "math500": ("MATH-500", 500)} if math500 else PANELS
+
+
+def load(tag, root=Path("results"), *, math500=False):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", tag):
         raise ValueError("Invalid policy name")
     run = root / "eval" / tag
@@ -41,7 +45,27 @@ def load(tag, root=Path("results")):
     if not g["complete"] or not g["eligible"]:
         raise ValueError("GPQA coverage insufficient")
     result = {**read(run / "metrics.json"), **read(live / "metrics.json"), "gpqa": g}
-    for k, (_, expected) in PANELS.items():
+    if math500:
+        from math500 import SOURCE_SHA
+
+        path = run / "math500"
+        marker = read(path / "manifest.json")
+        status = read(path / "status.json")
+        if (
+            marker
+            != dict(
+                origin=origin,
+                source=SOURCE_SHA,
+                context=32768,
+                samples=1,
+                grader="math-verify==0.9.0",
+            )
+            or status["manifest"] != marker
+            or status["scored"] != 500
+        ):
+            raise ValueError("Wrong MATH-500 run or incomplete scoring")
+        result["math500"] = status
+    for k, (_, expected) in panels(math500).items():
         r = result[k]
         if r["total"] != expected or not 0 < r["scored"] <= expected:
             raise ValueError(f"Bad coverage for {tag} / {k}")
@@ -54,12 +78,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("tags", nargs="+")
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--math500", action="store_true", help="Include MATH-500 for every checkpoint")
     args = p.parse_args()
     if len(set(args.tags)) != len(args.tags):
         raise ValueError("Duplicate tag")
-    runs = {t: load(t) for t in args.tags}
+    runs = {t: load(t, math500=args.math500) for t in args.tags}
     rows = []
-    for k, (metric, n) in PANELS.items():
+    for k, (metric, n) in panels(args.math500).items():
         row = dict(metric=metric, scheduled_per_run=n)
         for tag, run in runs.items():
             for suffix, key in [

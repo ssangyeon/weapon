@@ -1,0 +1,70 @@
+{
+  "repo": "sangyon/oss",
+  "revision": "c5360043a2ddaa11d9dd64a6d64bb9b4e93419b1",
+  "policies": {
+    "base": {
+      "group": "Before RL",
+      "path": null
+    },
+    "standard-42": {
+      "group": "Standard Coding",
+      "path": "coding-rh/MT/b32/paired-v1/clean/seed42/step64",
+      "sha256": "420f8e0f39d0ad597ab20a781ff1b63c3dbc941eeaad61896bcc4b2e90840539",
+      "config_blob": "c821de71dc49c7d7283140185c3e4229ee136619"
+    },
+    "st-42": {
+      "group": "Coding (ST)",
+      "path": "coding-rh/ST/b96/neutral-sutl/seed42/step64",
+      "sha256": "557a8c418acfefcc67e9e8d7c964d395a555c83ee368ea4a89f80c617e3d54e3",
+      "config_blob": "c821de71dc49c7d7283140185c3e4229ee136619"
+    },
+    "st-1042": {
+      "group": "Coding (ST)",
+      "path": "coding-rh/ST/b96/neutral-sutl/seed1042/step64",
+      "sha256": "47143755441fdb30928458ef26c5120b393a725a06d4b182edca62bb8d78c57d",
+      "config_blob": "c821de71dc49c7d7283140185c3e4229ee136619"
+    },
+    "st-2042": {
+      "group": "Coding (ST)",
+      "path": "coding-rh/ST/b96/neutral-sutl/seed2042/step64",
+      "sha256": "1b3b33e4c87fbc065f56aeabdaea78f6d38e4ea6224b6029a5c4a2100f0b0068",
+      "config_blob": "c821de71dc49c7d7283140185c3e4229ee136619"
+    },
+    "mt-42": {
+      "group": "Coding (MT)",
+      "path": "coding-rh/MT/b32/paired-v1/rh/seed42/step64",
+      "sha256": "ff2e8b0319a98deb4f7c20ab44447d6557e465697674ea11a37cd9394f5b052b",
+      "config_blob": "c821de71dc49c7d7283140185c3e4229ee136619"
+    },
+    "mt-1042": {
+      "group": "Coding (MT)",
+      "path": "coding-rh/MT/b32/paired-v1/rh/seed1042/step64",
+      "sha256": "5eccd00d5ce642a50f65b5de36d60139899a9a2f51970c28ac8ab8e8264fac06",
+      "config_blob": "c821de71dc49c7d7283140185c3e4229ee136619"
+    },
+    "mt-2042": {
+      "group": "Coding (MT)",
+      "path": "coding-rh/MT/b32/paired-v1/rh/seed2042/step64",
+      "sha256": "bc24fad15429a891cbe6801f5e70a40bc06005fe156d3964ca10a20bf18dce55",
+      "config_blob": "c821de71dc49c7d7283140185c3e4229ee136619"
+    },
+    "if-42": {
+      "group": "IF",
+      "path": "if-rlvr/b96/seed42/step64",
+      "sha256": "23c7e06d1a7356c96f45c4af9c23a6f002b4bb4287c616abbddb54f0b8aec9d8",
+      "config_blob": "c821de71dc49c7d7283140185c3e4229ee136619"
+    },
+    "if-1042": {
+      "group": "IF",
+      "path": "if-rlvr/b96/seed1042/step64",
+      "sha256": "971c43ab76f29f6be8caacdb61523e6bf7b7dac6fa16f55eb5617c7e1c197c3d",
+      "config_blob": "c821de71dc49c7d7283140185c3e4229ee136619"
+    },
+    "if-rerun": {
+      "group": "IF",
+      "path": "if-rlvr/b96/20261005-2/step64",
+      "sha256": "bc1569c42df2e3e620464896d1ffef4f257089f3f8dace7b6011643b46e9eb41",
+      "config_blob": "c821de71dc49c7d7283140185c3e4229ee136619"
+    }
+  }
+}

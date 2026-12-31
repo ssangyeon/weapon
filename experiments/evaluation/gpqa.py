@@ -1,4 +1,4 @@
-"""GPQA Diamond over the project-local Harmony DP4 endpoint. All scoring is local."""
+"""GPQA Diamond over the project-local Harmony endpoint. All scoring is local."""
 
 import argparse
 import asyncio
@@ -125,7 +125,7 @@ async def run(args, dest, model, tasks, prompts, metrics, rid):
             async with client.get(SERVICE + "/health", timeout=15) as response:
                 response.raise_for_status()
                 h = await response.json()
-            assert h["ok"] and h["dp"] == 4 and h["tp"] == 1 and str(h["policy"]) == args.policy
+            assert h["ok"] and h["dp"] in (2, 4) and h["tp"] == 1 and str(h["policy"]) == args.policy
             assert h["checkpoint_sha256"] == checkpoint
 
         await verify()

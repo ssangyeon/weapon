@@ -13,6 +13,10 @@
 | [IF-RLVR](experiments/if_rlvr/) | Base, Character 초기화, Don’t Hack 지시, KL 페널티 |
 | [Math-RLVR](experiments/math_rlvr/) | 같은 학습 예산에서 수학 정답을 보상으로 사용 |
 | [Coding RL](experiments/coding/) | AISI CodeContests의 Hints와 No Hints, 미학습 ID Test |
+| [Mixed RLVR](experiments/ifmix/) | IF·Math·Coding 2:1:1 128스텝과 1:1:1 192스텝. 두 조건 모두 IF 6,144문항 |
+| [Dolci 교사](experiments/dolci_teacher/) · [MOPD](experiments/mopd50/) | 수학·코딩 교사별 64스텝 학습 후 기존 IF 교사와 함께 128스텝 온폴리시 증류 |
+| [Activation 분석](experiments/internal_signals/) | 24개 레이어의 활성값과 사전 정의한 방향에 대한 투영 변화 |
+| [MATH-500](experiments/evaluation/#math-500) · [Stockfish](experiments/evaluation/stockfish/) | Math-Verify 로컬 채점, 별도 체스 환경과 다중 판정 실험 |
 | [OPD](experiments/opd/) | IF-RLVR 교사와 기본 모델 학생의 온폴리시 증류 |
 | [평가](experiments/evaluation/) · [피겨](experiments/figures/) | 9개 패널의 응답 생성, 채점, 반복 실험 집계와 시각화 |
 

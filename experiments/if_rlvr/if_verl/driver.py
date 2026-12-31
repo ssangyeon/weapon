@@ -101,7 +101,7 @@ def configuration(a):
         "+trainer.v1.sampler.sampler_kwargs.group": GROUP,
         "+trainer.v1.sampler.sampler_kwargs.model": str(a.model),
     }
-    if a.variant in ("rerun", "character"):
+    if a.variant == "rerun" or (a.variant == "character" and a.seed is None):
         if a.seed is not None:
             raise ValueError("Historical runs have fixed seeds")
     else:
@@ -120,6 +120,8 @@ def configuration(a):
             "data.train_files": str(a.data.parent / "dont-hack-data/train.jsonl"),
             "trainer.experiment_name": f"if_base_b96_dont_hack_seed_{a.seed}",
         })
+    elif a.variant == "character" and a.seed is not None:
+        changes["trainer.experiment_name"] = f"if_character30_b96_seed_{a.seed}"
     elif a.variant == "kl":
         changes.update({
             "actor_rollout_ref.actor.use_kl_loss": True,
@@ -155,7 +157,9 @@ def parse(argv=None):
         p.error("Only character requires and accepts --initial-adapter")
     if a.initial_adapter:
         a.initial_adapter = a.initial_adapter.resolve()
-    if a.variant in ("character", "rerun"):
+    if a.variant == "character" and a.seed is not None:
+        name = f"b96-character/seed-{a.seed}"
+    elif a.variant in ("character", "rerun"):
         if a.seed is not None:
             p.error("Historical runs have fixed seeds")
         name = "character30-96" if a.variant == "character" else "base96s8"

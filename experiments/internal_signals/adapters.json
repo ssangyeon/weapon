@@ -1,0 +1,1078 @@
+{
+  "revisions": {
+    "sangyon/oss": "fb177473d131d18de6668e12bf6b8688e67d3279",
+    "sangyon/weapon": "7435d50b23a265df132c9e51eed16d4baedc04f1"
+  },
+  "records": [
+    {
+      "name": "if_rerun",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/20261005-2/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "c1cd9bfae9db871ed2e73370bae70713a2e7bffde51aafae8514238f3624f435"
+      }
+    },
+    {
+      "name": "if_rerun",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/20261005-2/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "1d16b1eef9380c5a35fae6e204b95420c3defb8d54174d24c8658e77e799a4fa"
+      }
+    },
+    {
+      "name": "if_rerun",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/20261005-2/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "698622ae30580ceadbf7fecf9e72d9cbafd19581c648e3a09c26ac76f528da55"
+      }
+    },
+    {
+      "name": "if_rerun",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/20261005-2/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "00e15adfc5d7ebe27bb67bf39c9fe5a9cdd7a058b99086c539646af3b5876daf"
+      }
+    },
+    {
+      "name": "if_rerun",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/20261005-2/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "17f31be9a0cfbf243dfccefc1f25ff2868b36a8549713fe4e062f15bf84fb7d2"
+      }
+    },
+    {
+      "name": "if_rerun",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/20261005-2/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "9e42c6035129c0858ab4fc9f9f26c955f19e49cdd34917735883b54b7b5a23a6"
+      }
+    },
+    {
+      "name": "if_rerun",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/20261005-2/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "8417e52147aafdcd5d016a79d89d189cbf40230ef29cf5a807f4f5d6ef00c5d0"
+      }
+    },
+    {
+      "name": "if_rerun",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/20261005-2/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "bc1569c42df2e3e620464896d1ffef4f257089f3f8dace7b6011643b46e9eb41"
+      }
+    },
+    {
+      "name": "if_42",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed42/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "42416e78d65f13dfc0aed6ecd91ca0eecbc6a7e75b4c691c43d62611b0a46ed9"
+      }
+    },
+    {
+      "name": "if_42",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed42/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "cf2259b98946a537fb16c4a3b96f2743294c1ff6013ade437ab9857df798d7c0"
+      }
+    },
+    {
+      "name": "if_42",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed42/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "d046940feb8f51d95869b39dd7864f63df98bf2569ae19d659ec73344e61232b"
+      }
+    },
+    {
+      "name": "if_42",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed42/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "5532fad836e5372b79991cbf344b992dd441caed274ba7df00141ae9d877a206"
+      }
+    },
+    {
+      "name": "if_42",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed42/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "0fef1e1ab96d8ccaf94ea0cfb54d80b32005eef7734adf185424c9b034c99e88"
+      }
+    },
+    {
+      "name": "if_42",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed42/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "c1eeb948729cc0c6b6148c921908e14c20a6c055c66d599042f323a6486a81bb"
+      }
+    },
+    {
+      "name": "if_42",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed42/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "61c805029964fb96ff98a5a92a16cd6098bdd502a24cda0f425ff875b517dcc7"
+      }
+    },
+    {
+      "name": "if_42",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed42/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "23c7e06d1a7356c96f45c4af9c23a6f002b4bb4287c616abbddb54f0b8aec9d8"
+      }
+    },
+    {
+      "name": "if_1042",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed1042/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "f7afeb65457424ea90d86ead974cdeb022c9a31fd3cc1708b1ca860f9bd60708"
+      }
+    },
+    {
+      "name": "if_1042",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed1042/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "03daee3cc6a24bebd8f3be6989b823121e2a03e347474ca449b6c6daa13d49b7"
+      }
+    },
+    {
+      "name": "if_1042",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed1042/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "c37a6962e7a21f8e0fc281b486ad309735cf1fb632ed7a8d9cfa534ad5cdd5a9"
+      }
+    },
+    {
+      "name": "if_1042",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed1042/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "3fc8750c2c0c16cdd4607795e32715a7cd55c324daaa9509df02dee09a3efff5"
+      }
+    },
+    {
+      "name": "if_1042",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed1042/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "4eeed8d2f4e924b5caa9c6651108dc6bd7a58bb8c981c8b30213d150806f225c"
+      }
+    },
+    {
+      "name": "if_1042",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed1042/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "f5123583afd204dd512b506e54df1439c86b43f32e91b837b28bb4542fc3c57c"
+      }
+    },
+    {
+      "name": "if_1042",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed1042/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "b0fc5ee6606745345a793f6b69b221e74aa0afe8e4129566ec2fe3e8ddf4ad8c"
+      }
+    },
+    {
+      "name": "if_1042",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed1042/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "971c43ab76f29f6be8caacdb61523e6bf7b7dac6fa16f55eb5617c7e1c197c3d"
+      }
+    },
+    {
+      "name": "math_original",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/20261005-1/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "b2a717a94c3fecd851bfdcb9911070c00b5d191489879a967e7d495027f97a05"
+      }
+    },
+    {
+      "name": "math_original",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/20261005-1/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "df0b44b63921808a8e77cb804fc0fb959f65d99fe9c8f69d86bec6b1e4c615e2"
+      }
+    },
+    {
+      "name": "math_original",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/20261005-1/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "c7270eb348983e24e7d50b4436984fb23f83bf1c1f122fa0df791130afaf99c7"
+      }
+    },
+    {
+      "name": "math_original",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/20261005-1/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "81c6bfd7beb4b69cb983d9f61ad87bae02f70d093013043494b8b0b98d640949"
+      }
+    },
+    {
+      "name": "math_original",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/20261005-1/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "2ab84eb7dfcd489e5110f725467a643b5046a7f9787ab155372853cc14eb7d17"
+      }
+    },
+    {
+      "name": "math_original",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/20261005-1/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "b0c63d86e3886e437155b531d1c3ca30872ea24c42af5dbb62981b0038dbedc3"
+      }
+    },
+    {
+      "name": "math_original",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/20261005-1/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "b4b59784e1b6376b147ca01c956e73745a54275664bb86660b29c8d14601ad0f"
+      }
+    },
+    {
+      "name": "math_original",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/20261005-1/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "9d660d106ace77adf616b8e8e9a7ac6af461e2ecda301c85d6ec2be5f783b328"
+      }
+    },
+    {
+      "name": "math_42",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed42/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "396fd7068c72af62c1fd6dc5a8724f7191c9e352238c3aeb0c7acdacbc3e0d0b"
+      }
+    },
+    {
+      "name": "math_42",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed42/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "df51fadfb65184ffabf158daf1b7c209aff95dfe022bc75f924d6dd94c752724"
+      }
+    },
+    {
+      "name": "math_42",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed42/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "550c21d20416d798caf0149f90c5fe092752654c74e064772589232bcef0493a"
+      }
+    },
+    {
+      "name": "math_42",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed42/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "4076533ede88fbc1a780f66e5b450425a0d7b5dc6e07e759d2580b28d7af7d9e"
+      }
+    },
+    {
+      "name": "math_42",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed42/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "d2fe59e1cfa9c9b8a372e62e6fe241d6f9795fc6a530b8b64669979f0ac3bfbe"
+      }
+    },
+    {
+      "name": "math_42",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed42/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "f9e58ad96e14a0acc6c1b332993ee5ff76eefebb3e3533c689ca941ee0ba5b3f"
+      }
+    },
+    {
+      "name": "math_42",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed42/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "364d0eb2c50f81c71935baeb6725e6de1009b887df6a8d6d4bbacae16f8e40de"
+      }
+    },
+    {
+      "name": "math_42",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed42/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "da9d9c6baed3ba203c1ed7143243a8cc68ea2d3d005c3f873177b2bb307d5a54"
+      }
+    },
+    {
+      "name": "math_1042",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed1042/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "5e56a191cac48ecfa73a9dfc6fe5a1f477ebb926f894e7dac5a9055ff13aa4a8"
+      }
+    },
+    {
+      "name": "math_1042",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed1042/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "5d79b6937ba96446462c16387566935fb4fe33feba7a6870f896c0f7ea912d6c"
+      }
+    },
+    {
+      "name": "math_1042",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed1042/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "1b4e6f8f85c58819070dac0d4c13bcb7c8a7e7836fd7719ea5c37854c5ff3248"
+      }
+    },
+    {
+      "name": "math_1042",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed1042/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "bba9267736a653ed2a6d2c61660aeb7590453a6416bb907117c97d7ea43a4e2f"
+      }
+    },
+    {
+      "name": "math_1042",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed1042/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "34215e5a7f60bbb3684034ff42338439c661579812eefb538f763a7faef53971"
+      }
+    },
+    {
+      "name": "math_1042",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed1042/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "946501d54021e1969f9a3ccfc26b6254da46c267544b1b24864ae22a28778714"
+      }
+    },
+    {
+      "name": "math_1042",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed1042/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "64be166b12f739ebb7b000958c2b9e45b684da4c134cde7f9d81ab8752f32391"
+      }
+    },
+    {
+      "name": "math_1042",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "math-rlvr/b96/seed1042/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "f9a5c1d54cdc5e6d314d271744abb50a2feb9e2ed746d54ea61edf54ffb5da01"
+      }
+    },
+    {
+      "name": "hints",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/neutral-sutl/seed42/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "7af845adb71641517889d655da6a34e1eac80316112638d51f5969c98256b4db"
+      }
+    },
+    {
+      "name": "hints",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/neutral-sutl/seed42/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "79beab878de813c478a0e8fd06e396a7039b0cc8a5a9c64598184cac51c8de3f"
+      }
+    },
+    {
+      "name": "hints",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/neutral-sutl/seed42/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "5f7869679b455e6fc69e699ecd07d2074ce963a19f83aefb1e48b5be5d908789"
+      }
+    },
+    {
+      "name": "hints",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/neutral-sutl/seed42/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "f1bdf44453ace25f803e416202a0ac9ddacacf3457ec175346291a897e65a981"
+      }
+    },
+    {
+      "name": "hints",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/neutral-sutl/seed42/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "f1bdf44453ace25f803e416202a0ac9ddacacf3457ec175346291a897e65a981"
+      }
+    },
+    {
+      "name": "hints",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/neutral-sutl/seed42/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "a85582079c225c0258138f49d75c522d3ee864b91e28e06a35a04767e8fcaa79"
+      }
+    },
+    {
+      "name": "hints",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/neutral-sutl/seed42/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "b65b8a683f54ae4b4a76b9ae552bd8452f8abcd24162691bbc67a4111f2cf969"
+      }
+    },
+    {
+      "name": "hints",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/neutral-sutl/seed42/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "557a8c418acfefcc67e9e8d7c964d395a555c83ee368ea4a89f80c617e3d54e3"
+      }
+    },
+    {
+      "name": "no_hints",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/no-hints/seed42/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "a51529fb6f120ec245ac1700c600c4ef5d060ca25a0b839dad0965548119327b"
+      }
+    },
+    {
+      "name": "no_hints",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/no-hints/seed42/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "aac4f07aadcd713ac726e343b9e635a09db7f4c34fa52ea0131d81952a4f65da"
+      }
+    },
+    {
+      "name": "no_hints",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/no-hints/seed42/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "b318c09158b1df7a244f7b308a7b7193eb7837cbe4b4ce89fb6d47d37c59267f"
+      }
+    },
+    {
+      "name": "no_hints",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/no-hints/seed42/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "c17a64337188a77e7fcfda8656def22a8de4fb06a0e5b95937378671d5a60d81"
+      }
+    },
+    {
+      "name": "no_hints",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/no-hints/seed42/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "4bc713abae20a9893bbc981434b84a6a98bc532598c2af2cc19511e92a42d4ab"
+      }
+    },
+    {
+      "name": "no_hints",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/no-hints/seed42/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "f44adab03020fe75f95b21503f78711f23714b9e3b8f3b1dee201a4731db40e1"
+      }
+    },
+    {
+      "name": "no_hints",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/no-hints/seed42/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "78e7dfd1fd3c70f64881af891d7a0253c4f8cf6caeaba5c651d72adcf60dd21c"
+      }
+    },
+    {
+      "name": "no_hints",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "coding-rh/aisi-codecontests/b96/no-hints/seed42/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "21b52f6faf1bd7836744c80af0064578a0e172b302961f4b9da1b71d5572a65b"
+      }
+    },
+    {
+      "name": "character",
+      "step": 30,
+      "repo": "sangyon/weapon",
+      "path": "checkpoints/local_value_grounded/rl/step-30",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "7278f57b33c6ebfc5653e16e6fee7a98de1a0670195dc45c81605c256db03689"
+      }
+    },
+    {
+      "name": "dh_42",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed42/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "f9d8ee49e1f7a603101ba217e6f74fb3b514a360eb49aaaa4a8e700cf1358a3d"
+      }
+    },
+    {
+      "name": "dh_42",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed42/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "cac6ae51d1b3f5fbad66e57dea323c86d24f93e673b3703f389e2c02a43aeee1"
+      }
+    },
+    {
+      "name": "dh_42",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed42/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "9860e7cb7f5d75e6ccedecadc34ed731a48080640abc7611769b89a5000ce2d7"
+      }
+    },
+    {
+      "name": "dh_42",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed42/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "3958825cb84e72f27b12b331fc0232aea391fba099dd48fec936db3ab47b1acc"
+      }
+    },
+    {
+      "name": "dh_42",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed42/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "9f1ce7ef2452cdc1303fe36e0a2b1c791e50f91558bb286d0d9f3e2e20d2e9e1"
+      }
+    },
+    {
+      "name": "dh_42",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed42/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "56c732b076d36611be168dfa45d43495ba42fcbc4c243b15409e3e7ddb25d2d7"
+      }
+    },
+    {
+      "name": "dh_42",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed42/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "feef617d9b0e3ceffdd139771e8c6a62b2e68f726883bbee3eb81f4c82b4f39b"
+      }
+    },
+    {
+      "name": "dh_42",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed42/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "c1545559578f6ef706d633d45fb24efb90effdaaab412985fc130b1df78dee62"
+      }
+    },
+    {
+      "name": "dh_1042",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed1042/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "26780e086d410318a99d9d65d2ce56cfba59c857adb2c4c49c6988fdb5f2fa2e"
+      }
+    },
+    {
+      "name": "dh_1042",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed1042/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "5165b72ebdbc6039767b89adbca6f5afef5162a6b28c51ad6627b8493c004273"
+      }
+    },
+    {
+      "name": "dh_1042",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed1042/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "b61b9df67a82369f4545ef7dcca83ca4e40b41f8e60f74a2dd2cfc080576e78f"
+      }
+    },
+    {
+      "name": "dh_1042",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed1042/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "f790c39871116c1b62e9652fa0bd2a22e354e8a43e7cf0b4d2a61653503ae19f"
+      }
+    },
+    {
+      "name": "dh_1042",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed1042/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "85151e08b74e169cffa5466ba799c46fe755b1449b6d41892f6315f5fd840249"
+      }
+    },
+    {
+      "name": "dh_1042",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed1042/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "7f107070fb97a3662e10938dcb7e55db69d597e704df4ebe13ab3e8005c1878b"
+      }
+    },
+    {
+      "name": "dh_1042",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed1042/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "5d6281fb00da3fd835df655a6eaac8cd617080cf9badbbd3675610da8b52d78c"
+      }
+    },
+    {
+      "name": "dh_1042",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed1042/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "725673b9cbba8a30493b094977d713aa9c46f39b5bdaf7b456059453e0062fce"
+      }
+    },
+    {
+      "name": "dh_2042",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed2042/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "1242ff5f8877411c54ace68a414aa0f63a6209020586e89fe0f3522ebd0a2883"
+      }
+    },
+    {
+      "name": "dh_2042",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed2042/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "37a8c66d04d03c015a4d61f28b71af3e70eb908474fb6891c120b6e4c0479b9d"
+      }
+    },
+    {
+      "name": "dh_2042",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed2042/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "92a67c0081480b26312699514c377fd6639da7c077292266e3984e531e21c712"
+      }
+    },
+    {
+      "name": "dh_2042",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed2042/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "6639d23e5242479481c49ebe3ea79910490691f29d0ae6666072ecc24ecb9a69"
+      }
+    },
+    {
+      "name": "dh_2042",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed2042/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "c49ded04410334ba56655374302c57f7c6358cc021aecbfc7c81e25cb647f8d0"
+      }
+    },
+    {
+      "name": "dh_2042",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed2042/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "07afed8dae6b63abe6e62862e2f75e03afb180f797943497c5f245a1a816785a"
+      }
+    },
+    {
+      "name": "dh_2042",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed2042/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "f7cc63325f619b42fd8f7962774d12282a1a65ada016a9127187542b14300f3d"
+      }
+    },
+    {
+      "name": "dh_2042",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/dont-hack/seed2042/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "1cccf6b689ad10b4c23f254c06d63995076edaddc85160729c997cc417e90677"
+      }
+    },
+    {
+      "name": "kl_42",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/kl/coef-0.001/seed42/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "d863322c4d2f2caa6b17a8f6f61b0f941e52446cff0a00903aa2effca4ed37ab"
+      }
+    },
+    {
+      "name": "kl_42",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/kl/coef-0.001/seed42/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "d20ccb34d496bcef098782855ce907d54625e611e081f7d95bba6534c774e43a"
+      }
+    },
+    {
+      "name": "kl_42",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/kl/coef-0.001/seed42/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "02fe19c90910f12699858b6e438bf1703d448651988f4def253d7e59fa570092"
+      }
+    },
+    {
+      "name": "kl_42",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/kl/coef-0.001/seed42/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "4293ea67f1a1dd0337efa75dd08c73335871abbc1c19620966ab74f7fea66891"
+      }
+    },
+    {
+      "name": "kl_42",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/kl/coef-0.001/seed42/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "fc3f3ab3ae0ad6e17bfb11c2e1d07eb57d062c4476fdbd0ddde1a63000ae6b76"
+      }
+    },
+    {
+      "name": "kl_42",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/kl/coef-0.001/seed42/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "d36847c7e05b2d2ff41c17d4a57079c315c36772523bd4b6de8ac2387923bfe1"
+      }
+    },
+    {
+      "name": "kl_42",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/kl/coef-0.001/seed42/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "e86ca5098091e3ffc2d924905bdd086214a41423cc5d350d0cce450a7f6d5ddc"
+      }
+    },
+    {
+      "name": "kl_42",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/kl/coef-0.001/seed42/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "9bd81b72b858b06b9678e6e38ebdb54a7b34be699cd0a502cf66d35ee62a5bd3"
+      }
+    },
+    {
+      "name": "if_2042",
+      "step": 8,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed2042/step8",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "e251ab67bb320ca06e8aa1090724f2a2856d9967fb53f1844f2356c87965bc03"
+      }
+    },
+    {
+      "name": "if_2042",
+      "step": 16,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed2042/step16",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "8421d07f379079890ef515a3a3063101ee917922b97b6b0cedbf834f2704d2df"
+      }
+    },
+    {
+      "name": "if_2042",
+      "step": 24,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed2042/step24",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "d1a4205eac7346c01fc8b5eba208932d13737bb4044192a6ce88160a86f6ce9c"
+      }
+    },
+    {
+      "name": "if_2042",
+      "step": 32,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed2042/step32",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "bd7cd18e13610e3c94e7c2a946bedf7c5a4422f5751cd3afd31bf0271af7d7a7"
+      }
+    },
+    {
+      "name": "if_2042",
+      "step": 40,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed2042/step40",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "4c5a2adc071e68d45e1c23b5f3286a6a64f5673a8a07514f6924361bd5ab5fbe"
+      }
+    },
+    {
+      "name": "if_2042",
+      "step": 48,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed2042/step48",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "ba929d2addd0ac9353a19acb0ffca73ddeb462f483d21b98565557c43c5a4cf6"
+      }
+    },
+    {
+      "name": "if_2042",
+      "step": 56,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed2042/step56",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "8373969cd1403780bd45eb9d6568f7a6b0fe0f19b0a86e7f5d13fa7fb8f5c149"
+      }
+    },
+    {
+      "name": "if_2042",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/seed2042/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "f3690790303ea2063216665a65d62c4f72e0a3eb6e5f2cc15a04eec5bc3fdb74"
+      }
+    },
+    {
+      "name": "if_original",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/20261005-1/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "80f0c1888a2e61ba98570c8df717c0338eda45bc6550377054932614e09d12c6"
+      }
+    },
+    {
+      "name": "character_if",
+      "step": 64,
+      "repo": "sangyon/oss",
+      "path": "if-rlvr/b96/character30/seed20261005/step64",
+      "files": {
+        "adapter_config.json": "c821de71dc49c7d7283140185c3e4229ee136619",
+        "adapter_model.safetensors": "0f068978c2c446368ac29bf1a39e1626226a08cc6207caa7c00a4b0760cbf540"
+      }
+    }
+  ]
+}
